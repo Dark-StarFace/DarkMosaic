@@ -1,0 +1,167 @@
+/** Official icons where Google s2 / faviconV2 returns the wrong brand. */
+const SITE_ICONS = {
+  "mail.google.com": "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
+  "gmail.com": "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
+  "drive.google.com":
+    "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
+  "docs.google.com": "https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico",
+  "sheets.google.com": "https://ssl.gstatic.com/docs/spreadsheets/favicon3.ico",
+  "slides.google.com": "https://ssl.gstatic.com/docs/presentations/images/favicon5.ico",
+  "forms.google.com":
+    "https://ssl.gstatic.com/images/branding/product/2x/forms_2020q4_48dp.png",
+  "photos.google.com": "https://ssl.gstatic.com/images/branding/product/2x/photos_48dp.png",
+  "translate.google.com": "https://ssl.gstatic.com/translate/favicon.ico",
+  "classroom.google.com": "https://ssl.gstatic.com/classroom/favicon.ico",
+  "calendar.google.com": "https://calendar.google.com/googlecalendar/images/favicons/v1/favicon.ico",
+};
+
+/** Path-specific Google Workspace icons (same host, different product). */
+const DOCS_PATH_ICONS = [
+  {
+    re: /^\/forms(\/|$)/i,
+    icon: "https://ssl.gstatic.com/images/branding/product/2x/forms_2020q4_48dp.png",
+  },
+  {
+    re: /^\/spreadsheets(\/|$)/i,
+    icon: "https://ssl.gstatic.com/docs/spreadsheets/favicon3.ico",
+  },
+  {
+    re: /^\/presentation(\/|$)/i,
+    icon: "https://ssl.gstatic.com/docs/presentations/images/favicon5.ico",
+  },
+  {
+    re: /^\/document(\/|$)/i,
+    icon: "https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico",
+  },
+];
+
+export function hostFromUrl(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/** Brand override for host / Workspace path (Forms lives under docs.google.com/forms). */
+export function brandIconForUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "docs.google.com" || host === "docs.google") {
+      const path = parsed.pathname || "/";
+      for (const entry of DOCS_PATH_ICONS) {
+        if (entry.re.test(path)) return entry.icon;
+      }
+    }
+    if (host === "forms.google.com") return SITE_ICONS["forms.google.com"];
+    return SITE_ICONS[host] || "";
+  } catch {
+    return "";
+  }
+}
+
+function faviconLookupUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "gmail.com" || host === "mail.google.com") {
+      return "https://mail.google.com/";
+    }
+    // Keep full Workspace path so faviconV2 can distinguish Forms vs Docs
+    if (host === "docs.google.com" && parsed.pathname && parsed.pathname !== "/") {
+      return `${parsed.origin}${parsed.pathname.split("/").slice(0, 3).join("/")}`;
+    }
+    return `${parsed.origin}/`;
+  } catch {
+    return String(url || "");
+  }
+}
+
+/** Ordered favicon candidates: brand override → gstatic V2 → Google s2. */
+export function faviconCandidates(url) {
+  const out = [];
+  const push = (src) => {
+    if (src && !out.includes(src)) out.push(src);
+  };
+  try {
+    const host = hostFromUrl(url);
+    const lookup = faviconLookupUrl(url);
+    // Brand first — Google's generic faviconV2 often returns the "G" for Workspace apps
+    push(brandIconForUrl(url));
+    push(
+      `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=128`
+    );
+    push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`);
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+export function faviconUrl(url) {
+  return faviconCandidates(url)[0] || "";
+}
+
+/**
+ * Resolve icon for a link.
+ * iconMode: auto | letter | custom (iconCustom = http(s) or data URL)
+ */
+export function resolveLinkIcon(link) {
+  const mode = link?.iconMode || "auto";
+  const custom = String(link?.iconCustom || "").trim();
+  if (mode === "letter") return { mode: "letter", src: "" };
+  if (mode === "custom" && custom) return { mode: "custom", src: custom };
+  return { mode: "auto", src: faviconUrl(link?.href || "") };
+}
+
+/** Attach favicon / custom icon with letter fallback. */
+export function bindFavicon(img, letterEl, urlOrLink) {
+  const link =
+    typeof urlOrLink === "string" ? { href: urlOrLink, iconMode: "auto" } : urlOrLink || {};
+  const resolved = resolveLinkIcon(link);
+
+  const showLetter = () => {
+    if (letterEl) letterEl.hidden = false;
+    img.hidden = true;
+    img.removeAttribute("src");
+  };
+
+  const showImg = (src) => {
+    img.hidden = false;
+    if (letterEl) letterEl.hidden = true;
+    img.src = src;
+  };
+
+  if (resolved.mode === "letter") {
+    showLetter();
+    return;
+  }
+
+  if (resolved.mode === "custom") {
+    img.onload = () => {
+      if (letterEl) letterEl.hidden = true;
+      img.hidden = false;
+    };
+    img.onerror = showLetter;
+    showImg(resolved.src);
+    return;
+  }
+
+  const candidates = faviconCandidates(link.href || "");
+  let i = 0;
+  const tryNext = () => {
+    if (i >= candidates.length) {
+      showLetter();
+      return;
+    }
+    showImg(candidates[i]);
+    i += 1;
+  };
+  img.onload = () => {
+    if (letterEl) letterEl.hidden = true;
+    img.hidden = false;
+  };
+  img.onerror = tryNext;
+  tryNext();
+}

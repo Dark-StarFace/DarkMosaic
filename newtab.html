@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>New Tab</title>
+  <link rel="stylesheet" href="css/newtab.css" />
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="left-art" id="leftArt" hidden aria-hidden="true">
+      <img class="left-art-media" id="leftArtImg" alt="" draggable="false" hidden />
+      <video
+        class="left-art-media"
+        id="leftArtVideo"
+        muted
+        loop
+        playsinline
+        autoplay
+        preload="metadata"
+        hidden
+      ></video>
+    </div>
+    <div class="mosaic-scene">
+      <div class="mosaic" id="mosaic"></div>
+    </div>
+    <div class="veil" id="veil"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand" id="brand">
+      <img class="brand-logo" id="brandLogo" alt="" hidden />
+      <span class="brand-text" id="brandText">DarkMosaic</span>
+    </div>
+  </header>
+
+  <main class="ui" id="ui">
+    <div class="center" id="center">
+      <div class="greeting" id="greeting"></div>
+      <div class="clock" id="clock">00:00</div>
+      <div class="date" id="date"></div>
+
+      <h1 class="hero-title" id="heroTitle"></h1>
+      <p class="hero-sub" id="heroSubtitle"></p>
+
+      <form class="search" id="searchForm" autocomplete="off">
+        <input
+          id="searchInput"
+          type="search"
+          name="q"
+          placeholder="Search the web"
+          spellcheck="false"
+          aria-label="Search"
+        />
+        <button id="lensBtn" class="lens-btn" type="button" title="Search by image" aria-label="Search by image" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" d="M9 3a1 1 0 0 0-1 1v1H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3h-2V4a1 1 0 0 0-1-1H9zm1 2h4v1h-4V5zm2 4.5A3.5 3.5 0 1 1 8.5 13 3.5 3.5 0 0 1 12 9.5zm0 2A1.5 1.5 0 1 0 13.5 13 1.5 1.5 0 0 0 12 11.5z"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <button type="button" class="customize-btn" id="settingsBtn" title="Customize homepage">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.55-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.86 14.5a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.39 1.04.7 1.62.94l.36 2.54c.05.22.24.41.48.41h3.84c.24 0 .44-.19.48-.41l.36-2.54c.59-.24 1.13-.55 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/>
+    </svg>
+    Customize
+    <span id="settingsBadge" class="settings-badge" hidden aria-hidden="true"></span>
+  </button>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+  <div class="ctx-menu" id="ctxMenu" hidden role="menu">
+    <button type="button" id="ctxEdit" role="menuitem">Edit quicklink…</button>
+    <button type="button" id="ctxOpen" role="menuitem">Open</button>
+    <button type="button" id="ctxRemove" class="danger" role="menuitem">Remove</button>
+  </div>
+
+  <div class="edit-link" id="editLink" hidden>
+    <form class="edit-card" id="editLinkForm" autocomplete="off">
+      <h3>Edit quicklink</h3>
+      <div class="edit-preview">
+        <div class="edit-preview-tile" id="editPreviewTile">
+          <div class="tile-logo">
+            <span class="tile-letter" id="editPreviewLetter">A</span>
+            <img id="editPreviewImg" alt="" hidden />
+          </div>
+          <span class="label" id="editPreviewLabel">Title</span>
+        </div>
+        <p class="hint" style="margin:0">Logo stays in the upper area; title sits below — no overlap.</p>
+      </div>
+      <label class="field">
+        <span>Name</span>
+        <input id="editTitle" type="text" maxlength="40" required />
+      </label>
+      <label class="field">
+        <span>URL</span>
+        <input id="editHref" type="url" required />
+      </label>
+      <label class="field">
+        <span>Tile color</span>
+        <input id="editColor" type="color" />
+      </label>
+      <div class="field">
+        <span>Logo</span>
+        <div class="icon-mode-row">
+          <label><input type="radio" name="editIconMode" value="auto" checked /> Auto</label>
+          <label><input type="radio" name="editIconMode" value="letter" /> Letter</label>
+          <label><input type="radio" name="editIconMode" value="custom" /> Custom</label>
+        </div>
+      </div>
+      <label class="field" id="editCustomWrap">
+        <span>Custom image URL</span>
+        <input id="editIconCustom" type="url" placeholder="https://…/logo.png" />
+      </label>
+      <label class="field">
+        <span>Or upload image (resized to 128px)</span>
+        <input id="editIconFile" type="file" accept="image/*" />
+      </label>
+      <p class="hint">Tip: square PNG/SVG with transparent background looks best on the dark tile.</p>
+      <div class="edit-actions">
+        <button type="button" class="mini-btn" id="editCancel">Cancel</button>
+        <button type="submit" class="mini-btn primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <aside class="settings" id="settings" hidden>
+    <button type="button" class="settings-backdrop" id="settingsBackdrop" aria-label="Close settings"></button>
+    <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="settings-head">
+        <div>
+          <h2 id="settingsTitle">Customize</h2>
+          <p class="settings-sub">Widgets, quicklinks, and homepage look.</p>
+        </div>
+        <button type="button" class="icon-btn" id="settingsClose" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="settings-body" id="settingsBody">
+        <section class="accordion" data-section="general">
+          <button class="accordion-head" type="button" aria-expanded="true">
+            <span>General</span>
+            <span class="accordion-meta">Tab & look</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body">
+            <label class="field">
+              <span>Tab title</span>
+              <input id="setTabTitle" type="text" maxlength="60" placeholder="New Tab" />
+            </label>
+            <label class="field">
+              <span>Accent color</span>
+              <input id="setAccent" type="color" />
+            </label>
+            <label class="field">
+              <span>Background dim <em id="veilLabel">70%</em></span>
+              <input id="setVeil" type="range" min="0" max="95" step="5" />
+            </label>
+            <label class="field check">
+              <input id="setMosaicClickable" type="checkbox" checked />
+              <span>Mosaic tiles clickable</span>
+            </label>
+
+            <hr class="field-rule" />
+
+            <label class="field">
+              <span>🔄 Auto-update</span>
+              <select id="setAutoUpdate">
+                <option value="off">Off</option>
+                <option value="check" selected>Check only (notify)</option>
+                <option value="install">Auto install when possible</option>
+              </select>
+            </label>
+            <p class="hint">Check only is default. Auto install needs Update now once (folder + Allow), a release SHA-256, then a 5s Esc-cancellable countdown on new tabs.</p>
+            <div class="update-actions">
+              <button type="button" class="mini-btn" id="checkUpdateBtn">Check for updates</button>
+              <button type="button" class="mini-btn primary" id="applyUpdateBtn" hidden>Update now</button>
+              <button type="button" class="mini-btn" id="openUpdateBtn" hidden>Download ZIP</button>
+            </div>
+            <p class="hint" id="updateStatus">Current version —</p>
+            <p class="hint">Update now: pick the same Load unpacked folder. Keep this tab open while files write; Chrome reloads at the end.</p>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="brand">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Brand &amp; wallpaper</span>
+            <span class="accordion-meta">Logo · left media</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <p class="hint">Logo top-left. Wallpaper fills the left pocket only — upright media, soft slanted fade into the mosaic (video plays muted).</p>
+            <div class="brand-preview-row">
+              <img id="setBrandPreview" class="brand-preview" alt="" hidden />
+              <div class="brand-preview-meta">
+                <label class="field check">
+                  <input id="setShowBrandText" type="checkbox" checked />
+                  <span>Show “DarkMosaic” wordmark</span>
+                </label>
+                <button type="button" class="mini-btn" id="setBrandClear" hidden>Reset to default mark</button>
+              </div>
+            </div>
+            <label class="field">
+              <span>Brand logo (square PNG best)</span>
+              <input id="setBrandFile" type="file" accept="image/*" />
+            </label>
+
+            <hr class="field-rule" />
+
+            <label class="field check">
+              <input id="setLeftArtEnabled" type="checkbox" />
+              <span>Show left wallpaper</span>
+            </label>
+            <div class="left-art-preview-wrap">
+              <img id="setLeftArtPreview" class="left-art-preview" alt="" hidden />
+              <p class="hint" id="setLeftArtMeta" hidden></p>
+            </div>
+            <label class="field">
+              <span>Upload image or video (mp4/webm · muted)</span>
+              <input id="setLeftArtFile" type="file" accept="image/*,video/mp4,video/webm,video/*" />
+            </label>
+            <button type="button" class="mini-btn" id="setLeftArtClear" hidden>Remove wallpaper</button>
+            <p class="hint">Any source ratio stays full (not cropped to the panel). Page = paper: Position 50% centers; push X/Y to leave only a peek. Zoom shrinks/grows the whole sheet.</p>
+            <label class="field">
+              <span>Position X <em id="leftArtXVal">50%</em></span>
+              <input id="setLeftArtX" type="range" min="0" max="100" step="1" />
+            </label>
+            <label class="field">
+              <span>Position Y <em id="leftArtYVal">50%</em></span>
+              <input id="setLeftArtY" type="range" min="0" max="100" step="1" />
+            </label>
+            <label class="field">
+              <span>Zoom <em id="leftArtZoomVal">100%</em></span>
+              <input id="setLeftArtZoom" type="range" min="50" max="250" step="5" />
+            </label>
+            <label class="field">
+              <span>Keep solid until <em id="leftArtBlendStartVal">42%</em></span>
+              <input id="setLeftArtBlendStart" type="range" min="0" max="85" step="1" />
+            </label>
+            <label class="field">
+              <span>Fade out by <em id="leftArtBlendEndVal">68%</em></span>
+              <input id="setLeftArtBlendEnd" type="range" min="20" max="96" step="1" />
+            </label>
+            <p class="hint">Soft edges all around. Right side blends into the mosaic.</p>
+            <p class="hint">Look (same basics as DarkPortal — tuned for half-panel)</p>
+            <label class="field">
+              <span>Brightness <em id="leftArtBrightVal">100%</em></span>
+              <input id="setLeftArtBright" type="range" min="40" max="160" step="1" />
+            </label>
+            <label class="field">
+              <span>Contrast <em id="leftArtContrastVal">100%</em></span>
+              <input id="setLeftArtContrast" type="range" min="50" max="150" step="1" />
+            </label>
+            <label class="field">
+              <span>Saturation <em id="leftArtSaturateVal">100%</em></span>
+              <input id="setLeftArtSaturate" type="range" min="0" max="200" step="1" />
+            </label>
+            <label class="field">
+              <span>Blur <em id="leftArtBlurVal">0px</em></span>
+              <input id="setLeftArtBlur" type="range" min="0" max="20" step="1" />
+            </label>
+            <label class="field">
+              <span>Overlay dim <em id="leftArtOverlayVal">28%</em></span>
+              <input id="setLeftArtOverlay" type="range" min="0" max="70" step="1" />
+            </label>
+            <button type="button" class="mini-btn" id="setLeftArtLookReset">Reset look</button>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="clock">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Clock</span>
+            <span class="accordion-meta" id="metaClock">Format & size</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <label class="field check">
+              <input id="setShowClock" type="checkbox" checked />
+              <span>Show clock</span>
+            </label>
+            <label class="field">
+              <span>Format</span>
+              <select id="setClockFormat">
+                <option value="24">24-hour</option>
+                <option value="12">12-hour</option>
+              </select>
+            </label>
+            <label class="field check">
+              <input id="setShowSeconds" type="checkbox" />
+              <span>Show seconds</span>
+            </label>
+            <label class="field">
+              <span>Size <em id="scaleClockVal">100%</em></span>
+              <input id="scaleClock" type="range" min="60" max="160" step="5" />
+            </label>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="date">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Date</span>
+            <span class="accordion-meta" id="metaDate">Format & size</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <label class="field check">
+              <input id="setShowDate" type="checkbox" checked />
+              <span>Show date</span>
+            </label>
+            <label class="field">
+              <span>Format</span>
+              <select id="setDateFormat">
+                <option value="long">Long (Friday, December 5, 2026)</option>
+                <option value="medium">Medium (Dec 5, 2026)</option>
+                <option value="short">Short (locale short)</option>
+                <option value="iso">ISO (2026-12-05)</option>
+                <option value="weekday">Weekday + date</option>
+                <option value="compact">Compact (Fri, Dec 5)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Size <em id="scaleDateVal">100%</em></span>
+              <input id="scaleDate" type="range" min="60" max="160" step="5" />
+            </label>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="greeting">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Greeting</span>
+            <span class="accordion-meta" id="metaGreeting">Name & mode</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <label class="field check">
+              <input id="setShowGreeting" type="checkbox" checked />
+              <span>Show greeting</span>
+            </label>
+            <label class="field">
+              <span>Your name</span>
+              <input id="setGreetingName" type="text" maxlength="40" placeholder="e.g. Namikaze" />
+            </label>
+            <label class="field">
+              <span>Mode</span>
+              <select id="setGreetingMode">
+                <option value="auto">Auto (Good morning…)</option>
+                <option value="custom">Custom quote</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Custom quote</span>
+              <input id="setCustomQuote" type="text" maxlength="120" placeholder="Shown when mode is Custom" />
+            </label>
+            <label class="field">
+              <span>Size <em id="scaleGreetingVal">100%</em></span>
+              <input id="scaleGreeting" type="range" min="60" max="160" step="5" />
+            </label>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="hero">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Headline</span>
+            <span class="accordion-meta" id="metaHero">Victie-style left</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <label class="field check">
+              <input id="setShowHero" type="checkbox" checked />
+              <span>Show headline</span>
+            </label>
+            <label class="field">
+              <span>Headline</span>
+              <input id="setHeroTitle" type="text" maxlength="80" />
+            </label>
+            <label class="field">
+              <span>Accent words</span>
+              <input id="setHeroAccent" type="text" maxlength="40" placeholder="Must appear inside the headline" />
+            </label>
+            <label class="field">
+              <span>Subtitle</span>
+              <input id="setHeroSubtitle" type="text" maxlength="140" />
+            </label>
+            <label class="field">
+              <span>Size <em id="scaleHeroVal">100%</em></span>
+              <input id="scaleHero" type="range" min="60" max="160" step="5" />
+            </label>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="search">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Search</span>
+            <span class="accordion-meta" id="metaSearch">Engine & size</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <label class="field check">
+              <input id="setShowSearch" type="checkbox" checked />
+              <span>Show search</span>
+            </label>
+            <label class="field">
+              <span>Search engine</span>
+              <select id="setSearchEngine">
+                <option value="google">Google</option>
+                <option value="duckduckgo">DuckDuckGo</option>
+                <option value="bing">Bing</option>
+                <option value="brave">Brave</option>
+                <option value="youtube">YouTube</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Custom placeholder</span>
+              <input id="setSearchPlaceholder" type="text" maxlength="60" placeholder="Leave empty for default" />
+            </label>
+            <label class="field">
+              <span>Size <em id="scaleSearchVal">100%</em></span>
+              <input id="scaleSearch" type="range" min="60" max="160" step="5" />
+            </label>
+          </div>
+        </section>
+
+        <section class="accordion" data-section="links">
+          <button class="accordion-head" type="button" aria-expanded="true">
+            <span>Quicklinks</span>
+            <span class="accordion-meta" id="linkCount">0</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body">
+            <label class="field">
+              <span>Urutan mosaic</span>
+              <select id="setLinksSort">
+                <option value="manual">Bebas atur (↑ ↓ di daftar)</option>
+                <option value="alpha">Abjad (A→Z)</option>
+                <option value="frequent">Frekuensi buka (paling sering di depan)</option>
+              </select>
+            </label>
+            <p class="hint" id="linksSortHint">Mode bebas: pakai tombol ↑ ↓ di tiap link untuk atur urutan.</p>
+            <p class="hint">Cover size scales with how many you add. Icons use the site favicon.</p>
+            <form class="add-link" id="addLinkForm" autocomplete="off">
+              <input id="newLinkHref" type="url" placeholder="https://youtube.com" required />
+              <input id="newLinkTitle" type="text" maxlength="40" placeholder="Name (auto from site)" />
+              <input id="newLinkColor" type="color" value="#2a2a2e" title="Tile background (auto from favicon unless you pick)" aria-label="Tile color" />
+              <button type="submit" class="mini-btn primary" id="addLinkBtn">Add link</button>
+            </form>
+            <p class="hint">Name &amp; tile color auto-fill from the site/favicon. Edit either to lock your own.</p>
+            <ul class="link-editor" id="linkEditor"></ul>
+          </div>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="js/newtab.js"></script>
+</body>
+</html>
