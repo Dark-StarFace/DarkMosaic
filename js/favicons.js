@@ -87,9 +87,35 @@ function faviconLookupUrl(url) {
 }
 
 /**
- * Ordered favicon candidates.
- * Brand override → site /favicon.ico → V2/s2 at 64 (tab-like) → V2/s2 at 128 last
- * (large sizes often pick white apple-touch squares).
+ * Hosts we may fetch() under host_permissions (pixel sample for tile color).
+ * Arbitrary site /favicon.ico is OK for <img>, but fetch() spams CORS errors.
+ */
+function isFetchSafeFaviconHost(hostname) {
+  const h = String(hostname || "").toLowerCase();
+  return (
+    h === "www.google.com" ||
+    h === "t2.gstatic.com" ||
+    h === "ssl.gstatic.com" ||
+    h.endsWith(".gstatic.com") ||
+    h === "calendar.google.com" ||
+    h === "github.githubassets.com" ||
+    h === "openai.com"
+  );
+}
+
+export function isFetchSafeFaviconUrl(src) {
+  if (!src) return false;
+  if (src.startsWith("data:") || src.startsWith("blob:")) return true;
+  try {
+    return isFetchSafeFaviconHost(new URL(src).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ordered favicon candidates for <img> display.
+ * Brand → site /favicon.ico → V2/s2 64 → V2/s2 128 (128 last: often white apple-touch).
  */
 export function faviconCandidates(url) {
   const out = [];
@@ -101,6 +127,7 @@ export function faviconCandidates(url) {
     const lookup = faviconLookupUrl(url);
     const parsed = new URL(url);
     push(brandIconForUrl(url));
+    // Display-only: <img> may load any origin; do not fetch() these in color sampling
     push(`${parsed.origin}/favicon.ico`);
     push(
       `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=64`
@@ -114,6 +141,11 @@ export function faviconCandidates(url) {
     /* ignore */
   }
   return out;
+}
+
+/** Candidates safe to fetch() for tile-color sampling (no CORS noise). */
+export function faviconSampleCandidates(url) {
+  return faviconCandidates(url).filter(isFetchSafeFaviconUrl);
 }
 
 export function faviconUrl(url) {

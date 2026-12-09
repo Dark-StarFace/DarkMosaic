@@ -1,4 +1,4 @@
-import { faviconCandidates, hostFromUrl } from "./favicons.js";
+import { faviconSampleCandidates, hostFromUrl } from "./favicons.js";
 
 /** Path labels when several products share one host (docs.google.com/…). */
 const DOCS_PATH_NAMES = [
@@ -220,20 +220,19 @@ function sampleCanvasColor(ctx, w, h) {
 
 /**
  * Sample favicon pixels → dark complementary tile background.
- * Uses extension fetch (host perms) so canvas isn't CORS-tainted.
+ * Only fetch() hosts covered by host_permissions (gstatic / s2 / brand CDNs).
+ * Site /favicon.ico stays display-only via <img> to avoid CORS error spam.
  */
 export async function suggestTileColor(url) {
   const href = normalizeHref(url);
   if (!href) return tileColorFromHost(url);
 
-  for (const src of faviconCandidates(href)) {
+  for (const src of faviconSampleCandidates(href)) {
     try {
       const res = await fetch(src, { credentials: "omit" });
       if (!res.ok) continue;
       const blob = await res.blob();
-      if (!blob.size || !(blob.type.startsWith("image/") || blob.type === "application/octet-stream" || !blob.type)) {
-        // ico often comes as octet-stream
-      }
+      if (!blob.size) continue;
       const bitmap = await createImageBitmap(blob);
       const size = 48;
       const canvas = document.createElement("canvas");
