@@ -1,6 +1,6 @@
 # 🧩 DarkMosaic
 
-Chrome MV3 **New Tab** — dinding mosaic quicklink miring (Victie-style) + widget kiri + wallpaper image/video + Customize.
+Chrome MV3 **New Tab** 
 
 Brand family: **Darklyra · DarkAstra · Darkbinary · DarkPortal · DarkMosaic** (`Dark-StarFace`)
 
