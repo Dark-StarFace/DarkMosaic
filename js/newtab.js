@@ -168,15 +168,15 @@ const els = {
 };
 
 const SORT_HINTS = {
-  manual: "Mode bebas: pakai tombol ↑ ↓ di tiap link untuk atur urutan.",
-  alpha: "Mosaic diurutkan A→Z menurut nama.",
-  frequent: "Mosaic diurutkan dari yang paling sering dibuka. Klik tile = +1 hitungan.",
+  manual: "Use ↑ ↓ on each link to reorder.",
+  alpha: "Sorted A→Z by name.",
+  frequent: "Most-opened tiles first. Opening a tile counts as a hit.",
 };
 
 const SORT_META = {
-  manual: "bebas",
-  alpha: "abjad",
-  frequent: "frekuensi",
+  manual: "manual",
+  alpha: "A–Z",
+  frequent: "frequent",
 };
 
 let settings = null;
@@ -357,26 +357,35 @@ function layoutLeftArtMedia(art = settings?.leftArt) {
   media.style.top = `${top}px`;
 }
 
-function applyLeftArtLook(art = settings?.leftArt) {
+function setVideoWallpaperMode(active) {
+  els.leftArt?.classList.toggle("left-art--video", active);
+  document.body.classList.toggle("has-video-wallpaper", active);
+}
+
+function applyLeftArtLook(art = settings?.leftArt, { isVideo = false } = {}) {
   if (!art || !els.leftArt) return;
   const { start, end } = clampBlendPair(art.blendStart, art.blendEnd);
   els.leftArt.style.setProperty("--blend-start", `${start}%`);
   els.leftArt.style.setProperty("--blend-end", `${end}%`);
-  els.leftArt.style.setProperty("--left-art-overlay", String((art.overlay ?? 28) / 100));
-  els.leftArt.style.setProperty("--wp-brightness", String((art.brightness ?? 100) / 100));
-  els.leftArt.style.setProperty("--wp-contrast", String((art.contrast ?? 100) / 100));
-  els.leftArt.style.setProperty("--wp-saturate", String((art.saturate ?? 100) / 100));
-  els.leftArt.style.setProperty("--wp-blur", `${art.blur ?? 0}px`);
+  const baseOverlay = (art.overlay ?? 28) / 100;
+  const bright = (art.brightness ?? 100) / 100;
+  // Video skips CSS filters — fold darkening into overlay instead
+  const overlay = isVideo
+    ? Math.min(0.85, baseOverlay + Math.max(0, 1 - bright) * 0.55)
+    : baseOverlay;
+  els.leftArt.style.setProperty("--left-art-overlay", String(overlay));
+  els.leftArt.style.setProperty("--wp-brightness", String(isVideo ? 1 : bright));
+  els.leftArt.style.setProperty("--wp-contrast", String(isVideo ? 1 : (art.contrast ?? 100) / 100));
+  els.leftArt.style.setProperty("--wp-saturate", String(isVideo ? 1 : (art.saturate ?? 100) / 100));
+  els.leftArt.style.setProperty("--wp-blur", isVideo ? "0px" : `${art.blur ?? 0}px`);
   layoutLeftArtMedia(art);
 }
 
 async function applyLeftArt() {
   const art = settings.leftArt || {};
-  applyLeftArtLook(art);
 
   let mediaUrl = "";
   let kind = art.kind === "video" ? "video" : "image";
-  let fromLegacy = false;
 
   try {
     const stored = await loadLeftArtBlob();
@@ -397,12 +406,14 @@ async function applyLeftArt() {
   if (!mediaUrl && art.src) {
     mediaUrl = art.src;
     kind = "image";
-    fromLegacy = true;
   }
 
   const on = art.enabled === true && Boolean(mediaUrl);
+  const videoOn = on && kind === "video";
+  setVideoWallpaperMode(videoOn);
   els.leftArt.hidden = !on;
   els.leftArt.setAttribute("aria-hidden", on ? "false" : "true");
+  applyLeftArtLook(art, { isVideo: videoOn });
 
   if (!on) {
     els.leftArtImg.hidden = true;
@@ -419,12 +430,15 @@ async function applyLeftArt() {
     els.leftArtVideo.defaultMuted = true;
     els.leftArtVideo.loop = true;
     els.leftArtVideo.playsInline = true;
+    els.leftArtVideo.setAttribute("playsinline", "");
     els.leftArtVideo.onloadedmetadata = () => layoutLeftArtMedia(settings.leftArt);
     if (els.leftArtVideo.src !== mediaUrl) {
       els.leftArtVideo.src = mediaUrl;
     }
-    const play = els.leftArtVideo.play();
-    if (play?.catch) play.catch(() => {});
+    if (!document.hidden) {
+      const play = els.leftArtVideo.play();
+      if (play?.catch) play.catch(() => {});
+    }
     layoutLeftArtMedia(art);
   } else {
     stopLeftArtVideo();
@@ -432,10 +446,6 @@ async function applyLeftArt() {
     els.leftArtImg.onload = () => layoutLeftArtMedia(settings.leftArt);
     els.leftArtImg.src = mediaUrl;
     if (els.leftArtImg.complete) layoutLeftArtMedia(art);
-  }
-
-  if (fromLegacy && art.hasMedia !== true) {
-    /* keep legacy data URL working without forcing migration */
   }
 }
 
@@ -912,7 +922,7 @@ function paint() {
 }
 
 function updateLinksMeta() {
-  const sort = SORT_META[settings.linksSort] || "bebas";
+  const sort = SORT_META[settings.linksSort] || "manual";
   els.linkCount.textContent = `${settings.links.length} · ${sort}`;
 }
 
@@ -994,8 +1004,18 @@ function fillSettingsForm() {
   updateLinksMeta();
 }
 
+function collapseAllAccordions() {
+  els.settingsBody?.querySelectorAll(".accordion").forEach((section) => {
+    const head = section.querySelector(".accordion-head");
+    const body = section.querySelector(".accordion-body");
+    if (head) head.setAttribute("aria-expanded", "false");
+    if (body) body.hidden = true;
+  });
+}
+
 function openSettings() {
   if (!settings) return;
+  collapseAllAccordions();
   fillSettingsForm();
   els.settings.hidden = false;
   els.settingsBtn.setAttribute("aria-expanded", "true");
@@ -1004,6 +1024,7 @@ function openSettings() {
 function closeSettings() {
   els.settings.hidden = true;
   els.settingsBtn.setAttribute("aria-expanded", "false");
+  collapseAllAccordions();
 }
 
 function setPreview(img, href) {
@@ -1124,7 +1145,9 @@ function readLinksFromEditor() {
 /** Manual: editor order is stored order. Other sorts: patch fields, keep stored order. */
 function commitLinksFromEditor() {
   const edited = readLinksFromEditor();
-  if (!edited.length) return settings.links;
+  const customizeOpen = Boolean(els.settings && !els.settings.hidden);
+  // Customize open → editor DOM is truth (including empty = user cleared all).
+  if (!customizeOpen && !edited.length) return settings.links;
   if (settings.linksSort === "manual" && els.setLinksSort.value === "manual") {
     return edited;
   }
@@ -1240,7 +1263,7 @@ async function persistFromForm() {
       hero: Number(els.scaleHero.value),
       search: Number(els.scaleSearch.value),
     },
-    links: nextLinks.length ? nextLinks : settings.links,
+    links: nextLinks,
   });
   els.linksSortHint.textContent = SORT_HINTS[settings.linksSort] || SORT_HINTS.manual;
   paint();
@@ -1359,19 +1382,22 @@ function previewLeftArtLive() {
   if (String(pair.end) !== els.setLeftArtBlendEnd.value) {
     els.setLeftArtBlendEnd.value = String(pair.end);
   }
-  applyLeftArtLook({
-    ...settings.leftArt,
-    posX: Number(els.setLeftArtX.value),
-    posY: Number(els.setLeftArtY.value),
-    zoom: Number(els.setLeftArtZoom.value),
-    blendStart: pair.start,
-    blendEnd: pair.end,
-    brightness: Number(els.setLeftArtBright.value),
-    contrast: Number(els.setLeftArtContrast.value),
-    saturate: Number(els.setLeftArtSaturate.value),
-    blur: Number(els.setLeftArtBlur.value),
-    overlay: Number(els.setLeftArtOverlay.value),
-  });
+  applyLeftArtLook(
+    {
+      ...settings.leftArt,
+      posX: Number(els.setLeftArtX.value),
+      posY: Number(els.setLeftArtY.value),
+      zoom: Number(els.setLeftArtZoom.value),
+      blendStart: pair.start,
+      blendEnd: pair.end,
+      brightness: Number(els.setLeftArtBright.value),
+      contrast: Number(els.setLeftArtContrast.value),
+      saturate: Number(els.setLeftArtSaturate.value),
+      blur: Number(els.setLeftArtBlur.value),
+      overlay: Number(els.setLeftArtOverlay.value),
+    },
+    { isVideo: document.body.classList.contains("has-video-wallpaper") }
+  );
 }
 
 [
@@ -1802,6 +1828,21 @@ window.addEventListener("resize", () => {
       layoutLeftArtMedia(settings.leftArt);
     }
   }, 120);
+});
+
+document.addEventListener("visibilitychange", () => {
+  const v = els.leftArtVideo;
+  if (!v || v.hidden || !v.src) return;
+  if (document.hidden) {
+    try {
+      v.pause();
+    } catch {
+      /* ignore */
+    }
+  } else {
+    const play = v.play();
+    if (play?.catch) play.catch(() => {});
+  }
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {

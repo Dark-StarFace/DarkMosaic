@@ -132,19 +132,19 @@
       <div class="settings-head">
         <div>
           <h2 id="settingsTitle">Customize</h2>
-          <p class="settings-sub">Widgets, quicklinks, and homepage look.</p>
+          <p class="settings-sub">Widgets, quicklinks, and look.</p>
         </div>
         <button type="button" class="icon-btn" id="settingsClose" aria-label="Close settings">✕</button>
       </div>
 
       <div class="settings-body" id="settingsBody">
         <section class="accordion" data-section="general">
-          <button class="accordion-head" type="button" aria-expanded="true">
+          <button class="accordion-head" type="button" aria-expanded="false">
             <span>General</span>
             <span class="accordion-meta">Tab & look</span>
             <span class="chevron">›</span>
           </button>
-          <div class="accordion-body">
+          <div class="accordion-body" hidden>
             <label class="field">
               <span>Tab title</span>
               <input id="setTabTitle" type="text" maxlength="60" placeholder="New Tab" />
@@ -165,21 +165,19 @@
             <hr class="field-rule" />
 
             <label class="field">
-              <span>🔄 Auto-update</span>
+              <span>Auto-update</span>
               <select id="setAutoUpdate">
                 <option value="off">Off</option>
                 <option value="check" selected>Check only (notify)</option>
                 <option value="install">Auto install when possible</option>
               </select>
             </label>
-            <p class="hint">Check only is default. Auto install needs Update now once (folder + Allow), a release SHA-256, then a 5s Esc-cancellable countdown on new tabs.</p>
             <div class="update-actions">
               <button type="button" class="mini-btn" id="checkUpdateBtn">Check for updates</button>
               <button type="button" class="mini-btn primary" id="applyUpdateBtn" hidden>Update now</button>
               <button type="button" class="mini-btn" id="openUpdateBtn" hidden>Download ZIP</button>
             </div>
             <p class="hint" id="updateStatus">Current version —</p>
-            <p class="hint">Update now: pick the same Load unpacked folder. Keep this tab open while files write; Chrome reloads at the end.</p>
           </div>
         </section>
 
@@ -190,7 +188,6 @@
             <span class="chevron">›</span>
           </button>
           <div class="accordion-body" hidden>
-            <p class="hint">Logo top-left. Wallpaper fills the left pocket only — upright media, soft slanted fade into the mosaic (video plays muted).</p>
             <div class="brand-preview-row">
               <img id="setBrandPreview" class="brand-preview" alt="" hidden />
               <div class="brand-preview-meta">
@@ -198,11 +195,11 @@
                   <input id="setShowBrandText" type="checkbox" checked />
                   <span>Show “DarkMosaic” wordmark</span>
                 </label>
-                <button type="button" class="mini-btn" id="setBrandClear" hidden>Reset to default mark</button>
+                <button type="button" class="mini-btn" id="setBrandClear" hidden>Reset logo</button>
               </div>
             </div>
             <label class="field">
-              <span>Brand logo (square PNG best)</span>
+              <span>Brand logo</span>
               <input id="setBrandFile" type="file" accept="image/*" />
             </label>
 
@@ -217,11 +214,10 @@
               <p class="hint" id="setLeftArtMeta" hidden></p>
             </div>
             <label class="field">
-              <span>Upload image or video (mp4/webm · muted)</span>
+              <span>Upload image or video</span>
               <input id="setLeftArtFile" type="file" accept="image/*,video/mp4,video/webm,video/*" />
             </label>
             <button type="button" class="mini-btn" id="setLeftArtClear" hidden>Remove wallpaper</button>
-            <p class="hint">Any source ratio stays full (not cropped to the panel). Page = paper: Position 50% centers; push X/Y to leave only a peek. Zoom shrinks/grows the whole sheet.</p>
             <label class="field">
               <span>Position X <em id="leftArtXVal">50%</em></span>
               <input id="setLeftArtX" type="range" min="0" max="100" step="1" />
@@ -235,15 +231,13 @@
               <input id="setLeftArtZoom" type="range" min="50" max="250" step="5" />
             </label>
             <label class="field">
-              <span>Keep solid until <em id="leftArtBlendStartVal">42%</em></span>
+              <span>Solid until <em id="leftArtBlendStartVal">42%</em></span>
               <input id="setLeftArtBlendStart" type="range" min="0" max="85" step="1" />
             </label>
             <label class="field">
-              <span>Fade out by <em id="leftArtBlendEndVal">68%</em></span>
+              <span>Fade by <em id="leftArtBlendEndVal">68%</em></span>
               <input id="setLeftArtBlendEnd" type="range" min="20" max="96" step="1" />
             </label>
-            <p class="hint">Soft edges all around. Right side blends into the mosaic.</p>
-            <p class="hint">Look (same basics as DarkPortal — tuned for half-panel)</p>
             <label class="field">
               <span>Brightness <em id="leftArtBrightVal">100%</em></span>
               <input id="setLeftArtBright" type="range" min="40" max="160" step="1" />
@@ -362,7 +356,7 @@
         <section class="accordion" data-section="hero">
           <button class="accordion-head" type="button" aria-expanded="false">
             <span>Headline</span>
-            <span class="accordion-meta" id="metaHero">Victie-style left</span>
+            <span class="accordion-meta" id="metaHero">Title & size</span>
             <span class="chevron">›</span>
           </button>
           <div class="accordion-body" hidden>
@@ -422,29 +416,27 @@
         </section>
 
         <section class="accordion" data-section="links">
-          <button class="accordion-head" type="button" aria-expanded="true">
+          <button class="accordion-head" type="button" aria-expanded="false">
             <span>Quicklinks</span>
             <span class="accordion-meta" id="linkCount">0</span>
             <span class="chevron">›</span>
           </button>
-          <div class="accordion-body">
+          <div class="accordion-body" hidden>
             <label class="field">
-              <span>Urutan mosaic</span>
+              <span>Sort order</span>
               <select id="setLinksSort">
-                <option value="manual">Bebas atur (↑ ↓ di daftar)</option>
-                <option value="alpha">Abjad (A→Z)</option>
-                <option value="frequent">Frekuensi buka (paling sering di depan)</option>
+                <option value="manual">Manual (↑ ↓)</option>
+                <option value="alpha">A → Z</option>
+                <option value="frequent">Most opened first</option>
               </select>
             </label>
-            <p class="hint" id="linksSortHint">Mode bebas: pakai tombol ↑ ↓ di tiap link untuk atur urutan.</p>
-            <p class="hint">Cover size scales with how many you add. Icons use the site favicon.</p>
+            <p class="hint" id="linksSortHint">Use ↑ ↓ on each link to reorder.</p>
             <form class="add-link" id="addLinkForm" autocomplete="off">
               <input id="newLinkHref" type="url" placeholder="https://youtube.com" required />
-              <input id="newLinkTitle" type="text" maxlength="40" placeholder="Name (auto from site)" />
-              <input id="newLinkColor" type="color" value="#2a2a2e" title="Tile background (auto from favicon unless you pick)" aria-label="Tile color" />
+              <input id="newLinkTitle" type="text" maxlength="40" placeholder="Name (auto)" />
+              <input id="newLinkColor" type="color" value="#2a2a2e" title="Tile color" aria-label="Tile color" />
               <button type="submit" class="mini-btn primary" id="addLinkBtn">Add link</button>
             </form>
-            <p class="hint">Name &amp; tile color auto-fill from the site/favicon. Edit either to lock your own.</p>
             <ul class="link-editor" id="linkEditor"></ul>
           </div>
         </section>

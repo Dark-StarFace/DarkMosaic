@@ -1,18 +1,13 @@
 import { siteDisplayName, titlesMatchAuto } from "./sites.js";
 
+/** Fresh install: Google apps only (user adds the rest). */
 const DEFAULT_LINKS = [
-  { title: "YouTube", href: "https://www.youtube.com", color: "#7a1f2e", titleAuto: true, colorAuto: false },
-  { title: "GitHub", href: "https://github.com", color: "#1f2430", titleAuto: true, colorAuto: false },
   { title: "Gmail", href: "https://mail.google.com", color: "#3a2218", titleAuto: true, colorAuto: false },
-  { title: "Google Maps", href: "https://maps.google.com", color: "#1a3328", titleAuto: true, colorAuto: false },
-  { title: "Google Drive", href: "https://drive.google.com", color: "#1e2f3a", titleAuto: true, colorAuto: false },
-  { title: "Notion", href: "https://www.notion.so", color: "#2a2a2e", titleAuto: true, colorAuto: false },
-  { title: "ChatGPT", href: "https://chatgpt.com", color: "#143028", titleAuto: true, colorAuto: false },
-  { title: "X", href: "https://x.com", color: "#111318", titleAuto: true, colorAuto: false },
-  { title: "Reddit", href: "https://www.reddit.com", color: "#3a1f16", titleAuto: true, colorAuto: false },
-  { title: "Spotify", href: "https://open.spotify.com", color: "#0f2e1c", titleAuto: true, colorAuto: false },
-  { title: "Discord", href: "https://discord.com/app", color: "#1c2240", titleAuto: true, colorAuto: false },
-  { title: "Wikipedia", href: "https://www.wikipedia.org", color: "#22282e", titleAuto: true, colorAuto: false },
+  { title: "Drive", href: "https://drive.google.com", color: "#1e2f3a", titleAuto: true, colorAuto: false },
+  { title: "YouTube", href: "https://www.youtube.com", color: "#7a1f2e", titleAuto: true, colorAuto: false },
+  { title: "Maps", href: "https://maps.google.com", color: "#1a3328", titleAuto: true, colorAuto: false },
+  { title: "Calendar", href: "https://calendar.google.com", color: "#1a2838", titleAuto: true, colorAuto: false },
+  { title: "Photos", href: "https://photos.google.com", color: "#2a2418", titleAuto: true, colorAuto: false },
 ];
 
 const ENGINES = ["google", "duckduckgo", "bing", "brave", "youtube"];
@@ -264,9 +259,10 @@ export function formatClock(now, { clockFormat = "24", showSeconds = false } = {
 
 export function normalizeSettings(raw = {}) {
   const base = { ...defaultSettings, ...raw };
+  // Empty array is valid (user cleared all). Only fall back when key missing.
   const links = Array.isArray(raw.links)
     ? raw.links.map(sanitizeLink).filter(Boolean)
-    : defaultSettings.links;
+    : null;
   const accent = /^#[0-9a-fA-F]{6}$/.test(String(base.accentColor || ""))
     ? String(base.accentColor)
     : defaultSettings.accentColor;
@@ -310,7 +306,7 @@ export function normalizeSettings(raw = {}) {
     heroSubtitle: String(base.heroSubtitle || "").slice(0, 140),
     scales: normalizeScales(base.scales),
     linksSort: SORT_MODES.includes(base.linksSort) ? base.linksSort : "manual",
-    links: links.length ? links : defaultSettings.links.map(sanitizeLink),
+    links: links !== null ? links : defaultSettings.links.map(sanitizeLink),
   };
 }
 

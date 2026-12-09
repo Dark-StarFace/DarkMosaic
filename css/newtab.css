@@ -154,6 +154,41 @@ select option {
     blur(var(--wp-blur));
 }
 
+/* Video: no per-frame CSS filters / heavy multi-mask — keeps mosaic + cursor smooth */
+.left-art--video {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 var(--blend-start),
+    rgba(0, 0, 0, 0.45) calc(var(--blend-start) * 0.4 + var(--blend-end) * 0.6),
+    transparent var(--blend-end),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 var(--blend-start),
+    rgba(0, 0, 0, 0.45) calc(var(--blend-start) * 0.4 + var(--blend-end) * 0.6),
+    transparent var(--blend-end),
+    transparent 100%
+  );
+  -webkit-mask-composite: unset;
+  mask-composite: unset;
+}
+
+.left-art--video .left-art-media {
+  filter: none;
+}
+
+body.has-video-wallpaper .mosaic {
+  animation: none;
+  will-change: auto;
+}
+
+body.has-video-wallpaper .search {
+  backdrop-filter: none;
+}
+
 .left-art img.left-art-media[hidden],
 .left-art video.left-art-media[hidden] {
   display: none;
@@ -386,20 +421,23 @@ a.tile:focus-visible .tile-icon {
   transform: scale(1.08);
 }
 
-/* Thin edge ring only — keeps tilt bleed filled without shrinking real links */
+/* Cinematic edge bleed — neighbor color fades out with distance (YouTube-like) */
 .tile.is-ghost {
   pointer-events: none;
   cursor: default;
   overflow: hidden;
-  opacity: 0.38;
+  opacity: calc(0.2 + var(--ghost-strength, 0) * 0.48);
   background:
     radial-gradient(
-      circle at var(--ghost-shift, 30%) 28%,
-      rgba(255, 255, 255, 0.07),
-      transparent 46%
+      circle at var(--ghost-shift, 30%) 30%,
+      var(--ghost-glow, rgba(255, 255, 255, 0.06)),
+      transparent 62%
     ),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.05), transparent 50%),
-    var(--tile-bg, #141418);
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--tile-bg, #141418) 42%, #0a0a0e),
+      #08080c 78%
+    );
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
 }
 
@@ -407,7 +445,7 @@ a.tile:focus-visible .tile-icon {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.55));
+  background: linear-gradient(180deg, transparent 35%, rgba(0, 0, 0, 0.62));
   pointer-events: none;
 }
 

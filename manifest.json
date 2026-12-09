@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DarkMosaic",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "New tab with a tilted mosaic of quicklinks, left wallpaper (image/video), clock, greeting, search-by-image, and in-app updates.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
@@ -12,6 +12,9 @@
     "https://t2.gstatic.com/*",
     "https://ssl.gstatic.com/*",
     "https://www.google.com/s2/favicons*",
+    "https://calendar.google.com/*",
+    "https://github.githubassets.com/*",
+    "https://openai.com/*",
     "https://api.github.com/*",
     "https://raw.githubusercontent.com/*",
     "https://github.com/*",

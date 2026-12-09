@@ -1,4 +1,7 @@
-/** Official icons where Google s2 / faviconV2 returns the wrong brand. */
+/**
+ * Official / tab-like icons. Prefer transparent favicons (not apple-touch
+ * white squares that faviconV2 size=128 often returns for GitHub/ChatGPT).
+ */
 const SITE_ICONS = {
   "mail.google.com": "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
   "gmail.com": "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
@@ -13,6 +16,11 @@ const SITE_ICONS = {
   "translate.google.com": "https://ssl.gstatic.com/translate/favicon.ico",
   "classroom.google.com": "https://ssl.gstatic.com/classroom/favicon.ico",
   "calendar.google.com": "https://calendar.google.com/googlecalendar/images/favicons/v1/favicon.ico",
+  "github.com": "https://github.githubassets.com/favicons/favicon.svg",
+  "gist.github.com": "https://github.githubassets.com/favicons/favicon.svg",
+  "chatgpt.com": "https://openai.com/favicon.ico",
+  "chat.openai.com": "https://openai.com/favicon.ico",
+  "openai.com": "https://openai.com/favicon.ico",
 };
 
 /** Path-specific Google Workspace icons (same host, different product). */
@@ -78,7 +86,11 @@ function faviconLookupUrl(url) {
   }
 }
 
-/** Ordered favicon candidates: brand override → gstatic V2 → Google s2. */
+/**
+ * Ordered favicon candidates.
+ * Brand override → site /favicon.ico → V2/s2 at 64 (tab-like) → V2/s2 at 128 last
+ * (large sizes often pick white apple-touch squares).
+ */
 export function faviconCandidates(url) {
   const out = [];
   const push = (src) => {
@@ -87,8 +99,13 @@ export function faviconCandidates(url) {
   try {
     const host = hostFromUrl(url);
     const lookup = faviconLookupUrl(url);
-    // Brand first — Google's generic faviconV2 often returns the "G" for Workspace apps
+    const parsed = new URL(url);
     push(brandIconForUrl(url));
+    push(`${parsed.origin}/favicon.ico`);
+    push(
+      `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=64`
+    );
+    push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`);
     push(
       `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=128`
     );

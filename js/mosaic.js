@@ -18,6 +18,74 @@ const GHOST_COLORS = [
   "#1a1a16",
 ];
 
+function parseHexColor(hex) {
+  const raw = String(hex || "").trim().replace("#", "");
+  if (raw.length === 3) {
+    const r = parseInt(raw[0] + raw[0], 16);
+    const g = parseInt(raw[1] + raw[1], 16);
+    const b = parseInt(raw[2] + raw[2], 16);
+    if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+    return { r, g, b };
+  }
+  if (raw.length === 6) {
+    const r = parseInt(raw.slice(0, 2), 16);
+    const g = parseInt(raw.slice(2, 4), 16);
+    const b = parseInt(raw.slice(4, 6), 16);
+    if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+    return { r, g, b };
+  }
+  return null;
+}
+
+function toHex({ r, g, b }) {
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[clamp(r), clamp(g), clamp(b)]
+    .map((n) => n.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/**
+ * YouTube-style cinematic bleed: sample neighbor tile colors with distance falloff.
+ * Farther ghosts stay near-black; adjacent ones pick up a soft tint.
+ */
+function ambientForGhost(index, cols, linkAt) {
+  const row = Math.floor(index / cols);
+  const col = index % cols;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let w = 0;
+  for (const [idx, item] of linkAt) {
+    const lr = Math.floor(idx / cols);
+    const lc = idx % cols;
+    const d = Math.hypot(lr - row, lc - col);
+    if (d < 0.25 || d > 2.75) continue;
+    const rgb = parseHexColor(item.color);
+    if (!rgb) continue;
+    const weight = 1 / (d * d);
+    r += rgb.r * weight;
+    g += rgb.g * weight;
+    b += rgb.b * weight;
+    w += weight;
+  }
+  if (w < 0.08) {
+    return {
+      color: GHOST_COLORS[index % GHOST_COLORS.length],
+      strength: 0,
+      glow: "rgba(255,255,255,0.05)",
+    };
+  }
+  const color = toHex({ r: r / w, g: g / w, b: b / w });
+  const strength = Math.min(1, w / 1.35);
+  const rgb = parseHexColor(color) || { r: 20, g: 20, b: 24 };
+  const alpha = 0.1 + strength * 0.42;
+  return {
+    color,
+    strength,
+    glow: `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha.toFixed(3)})`,
+  };
+}
+
 /**
  * Split n items into `rows` buckets with sizes differing by at most 1.
  * Larger rows prefer the vertical center (neutral balanced silhouette).
@@ -128,11 +196,18 @@ export function layoutWall(linkCount, viewportW, viewportH) {
   };
 }
 
-function createGhostTile(index) {
+function createGhostTile(index, ambient) {
   const el = document.createElement("div");
   el.className = "tile is-ghost";
   el.setAttribute("aria-hidden", "true");
-  el.style.setProperty("--tile-bg", GHOST_COLORS[index % GHOST_COLORS.length]);
+  const tint = ambient || {
+    color: GHOST_COLORS[index % GHOST_COLORS.length],
+    strength: 0,
+    glow: "rgba(255,255,255,0.05)",
+  };
+  el.style.setProperty("--tile-bg", tint.color);
+  el.style.setProperty("--ghost-strength", String(tint.strength));
+  el.style.setProperty("--ghost-glow", tint.glow);
   el.style.setProperty("--ghost-shift", `${(index * 37) % 100}%`);
   return el;
 }
@@ -236,7 +311,7 @@ export function renderMosaic(root, links, { clickable = true, onOpen, onContext 
     if (item) {
       frag.append(createLinkTile(item, { clickable, onOpen, onContext }));
     } else {
-      frag.append(createGhostTile(i));
+      frag.append(createGhostTile(i, ambientForGhost(i, layout.cols, linkAt)));
     }
   }
 
