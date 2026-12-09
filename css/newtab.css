@@ -244,11 +244,10 @@ body.has-video-wallpaper .search {
   grid-template-columns: repeat(var(--cols, 4), var(--tile-w));
   gap: var(--gap);
   transform-style: preserve-3d;
+  /* Static tilt — continuous drift removed for low-end GPU friendliness */
   transform: rotateX(12deg) rotateY(-14deg) rotateZ(3deg) scale(1.02);
   transform-origin: center center;
-  animation: drift 28s ease-in-out infinite alternate;
   pointer-events: auto;
-  will-change: transform;
   cursor: default;
 }
 
@@ -262,15 +261,6 @@ body.has-video-wallpaper .search {
 
 .mosaic.is-reflow-in {
   animation: reflow-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes drift {
-  from {
-    transform: rotateX(12deg) rotateY(-14deg) rotateZ(3deg) translate3d(0, 0, 0) scale(1.02);
-  }
-  to {
-    transform: rotateX(10deg) rotateY(-10deg) rotateZ(2deg) translate3d(1%, 0.5%, 0) scale(1.02);
-  }
 }
 
 /* More links → brief zoom-out settle; fewer → soft zoom-in (stays in right pocket) */
@@ -300,6 +290,18 @@ body.has-video-wallpaper .search {
   .mosaic.is-reflow-out,
   .mosaic.is-reflow-in {
     animation: none;
+  }
+
+  a.tile:hover .tile-face,
+  a.tile:focus-visible .tile-face {
+    transform: none;
+  }
+}
+
+/* Cheap path when OS asks to save data / reduce motion already covered above */
+@media (update: slow) {
+  .mosaic {
+    transform: none;
   }
 }
 
@@ -368,9 +370,8 @@ body.has-video-wallpaper .search {
   max-height: calc(var(--tile-icon-max) * var(--tile-icon-scale, 1));
   object-fit: contain;
   object-position: center;
-  image-rendering: -webkit-optimize-contrast;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
-  transition: transform 280ms ease;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3));
+  transition: transform 200ms ease;
   pointer-events: none;
 }
 
@@ -488,47 +489,24 @@ a.tile:focus-visible .tile-icon {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  pointer-events: none;
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.88;
+  transition: opacity 160ms ease, color 160ms ease;
 }
 
-.brand-logo {
-  --brand-logo-size: 32px;
-  width: var(--brand-logo-size);
-  height: var(--brand-logo-size);
-  border-radius: calc(var(--brand-logo-size) * 0.22);
-  object-fit: cover;
-  flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+.brand:hover,
+.brand:focus-visible {
+  opacity: 1;
+  color: var(--accent);
+  outline: none;
 }
 
 .brand-text {
   line-height: 1;
-}
-
-.brand-preview-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-
-.brand-preview {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  object-fit: cover;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line);
-}
-
-.brand-preview-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 0;
 }
 
 .left-art-preview-wrap {
@@ -557,9 +535,8 @@ a.tile:focus-visible .tile-icon {
   z-index: 30;
   appearance: none;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(18, 18, 22, 0.88);
+  background: rgba(18, 18, 22, 0.92);
   color: var(--ink);
-  backdrop-filter: blur(12px);
   border-radius: 999px;
   padding: 0.75rem 1.15rem;
   display: inline-flex;
@@ -837,10 +814,43 @@ a.tile:focus-visible .tile-icon {
   flex: 1 1 0;
   height: 0;
   overflow-y: scroll;
-  padding: 0.5rem 0 2rem;
+  padding: 0.5rem 0 1rem;
   display: flex;
   flex-direction: column;
   gap: 0;
+}
+
+/* Always-visible update dock under the accordion list */
+.settings-update {
+  flex: 0 0 auto;
+  padding: 0.85rem 1.1rem 1.1rem;
+  border-top: 1px solid var(--line);
+  background: rgba(10, 10, 14, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.settings-update-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.settings-update-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: 0.01em;
+}
+
+.settings-update .hint {
+  margin: 0;
+  text-align: right;
+}
+
+.settings-update .update-actions {
+  margin: 0;
 }
 
 .accordion {
@@ -1196,15 +1206,20 @@ a.tile:focus-visible .tile-icon {
   padding: 10px 8px 4px;
 }
 
-.edit-preview-tile img {
-  width: 56%;
-  height: 56%;
+.edit-preview-tile img,
+.edit-preview-tile .tile-icon {
+  --tile-icon-base: 56%;
+  --tile-icon-max: 48px;
+  width: calc(var(--tile-icon-base) * var(--tile-icon-scale, 1));
+  height: calc(var(--tile-icon-base) * var(--tile-icon-scale, 1));
+  max-width: calc(var(--tile-icon-max) * var(--tile-icon-scale, 1));
+  max-height: calc(var(--tile-icon-max) * var(--tile-icon-scale, 1));
   object-fit: contain;
   object-position: center;
 }
 
 .edit-preview-tile .tile-letter {
-  font-size: 1.4rem;
+  font-size: calc(1.4rem * var(--tile-icon-scale, 1));
 }
 
 .edit-preview-tile .label {

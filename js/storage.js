@@ -84,8 +84,6 @@ export const defaultSettings = {
   },
   /** manual | alpha | frequent */
   linksSort: "manual",
-  /** Mosaic quicklink icon size (100 = default) */
-  tileIconScale: 100,
   links: DEFAULT_LINKS,
 };
 
@@ -116,6 +114,7 @@ function sanitizeLink(raw) {
   const iconModes = ["auto", "letter", "custom"];
   const iconMode = iconModes.includes(raw.iconMode) ? raw.iconMode : "auto";
   const iconCustom = String(raw.iconCustom || "").trim().slice(0, 500_000);
+  const iconScale = clamp(raw.iconScale ?? 100, 60, 180);
   return {
     id: String(raw.id || crypto.randomUUID()),
     title,
@@ -126,6 +125,7 @@ function sanitizeLink(raw) {
     colorAuto,
     iconMode,
     iconCustom: iconMode === "custom" ? iconCustom : iconCustom || "",
+    iconScale,
   };
 }
 
@@ -311,7 +311,6 @@ export function normalizeSettings(raw = {}) {
     heroSubtitle: String(base.heroSubtitle || "").slice(0, 140),
     scales: normalizeScales(base.scales),
     linksSort: SORT_MODES.includes(base.linksSort) ? base.linksSort : "manual",
-    tileIconScale: clamp(base.tileIconScale ?? 100, 60, 180),
     links: links !== null ? links : defaultSettings.links.map(sanitizeLink),
   };
 }

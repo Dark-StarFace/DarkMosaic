@@ -10,7 +10,7 @@ Brand family: Darklyra · DarkAstra · Darkbinary · **DarkMosaic** (akun `Dark-
 Load unpacked: `chrome://extensions` → Developer mode → Load unpacked → folder yang berisi `manifest.json`.  
 Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 
-**Versi:** `1.1.2` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
+**Versi:** `1.2.0` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
 
 ## Stack
 - `manifest.json` — MV3, `chrome_url_overrides.newtab`, storage + host favicon (gstatic / s2)
@@ -34,11 +34,11 @@ Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 - Reflow: animasi zoom singkat saat layout/jumlah link berubah
 - Favicon: brand override (GitHub/ChatGPT tab-like) → `/favicon.ico` → V2/s2 **64** dulu (hindari apple-touch putih di 128) → 128 last; warna tile auto (`colorAuto`); nama auto (`titleAuto`); edit manual = lock
 - Logo: `iconMode` auto | letter | custom (URL atau upload 128px data URL); zona logo atas + label bawah (anti-overlap)
-- **Klik kanan** tile → Edit / Open / Remove (tanpa buka Customize)
+- **Klik kiri** tile → buka di tab yang sama; **klik kanan** → Open in new tab / Edit / Remove
 - Ganti URL + Enter: kalau title/color masih auto → update nama + resample warna + favicon
 - Sort: `manual` (↑↓) | `alpha` | `frequent` (`clickCount` saat tile dibuka)
 - Links http/https only; tiap link punya `id`; **array kosong valid** (jangan reset ke default)
-- Watermark kiri atas “DarkMosaic” (+ optional `brandLogo`)
+- Watermark kiri atas teks “DarkMosaic” saja (link ke GitHub repo) — tanpa logo/setting brand
 - Left wallpaper: image/video mute (IDB); **native aspect** (no cover-crop to panel); contain×zoom + free X/Y pan on/off paper; soft edge `blendStart`→`blendEnd`
 - Look dasar ala DarkPortal: brightness / contrast / saturate / blur / overlay (+ pos X/Y)
 - Icon extension: keluarga Darklyra/Darkbinary; accent default **teal** `#0D9488`
@@ -46,12 +46,13 @@ Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 - Belum: multi wallpaper library/cycle, drag layout, weather, CWS
 
 ## Settings (`defaultSettings` di storage.js)
-tabTitle, searchEngine (+ youtube), searchPlaceholder, clockFormat (12/24), showSeconds, dateFormat, greetingName/Mode/customQuote, show*, mosaicClickable, accentColor, veilStrength, brandLogo, showBrandText, leftArt{enabled,kind,hasMedia,src?,posX,posY,zoom,blendStart,blendEnd,brightness,contrast,saturate,blur,overlay}, heroTitle/Accent/Subtitle, scales{…}, linksSort, links[…]
+tabTitle, searchEngine (+ youtube), searchPlaceholder, clockFormat (12/24), showSeconds, dateFormat, greetingName/Mode/customQuote, show*, mosaicClickable, accentColor, veilStrength, leftArt{enabled,kind,hasMedia,src?,posX,posY,zoom,blendStart,blendEnd,brightness,contrast,saturate,blur,overlay}, heroTitle/Accent/Subtitle, scales{…}, linksSort, links[…] (legacy brandLogo fields ignored)
 
 - Search: tombol camera/lens (search by image) — Google Lens / Bing Visual / DDG Images; hide untuk Brave & YouTube
 
 ## Customize sections
-General · Brand & wallpaper · Clock · Date · Greeting · Headline · Search · Quicklinks
+General · Wallpaper · Clock · Date · Greeting · Headline · Search · Quicklinks  
+(Updates dock selalu di bawah list accordion — bukan di dalam General)
 
 ## Cara kerja revisi
 1. Edit di `D:\Tools from Cursor\DarkMosaic`

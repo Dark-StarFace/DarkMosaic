@@ -44,28 +44,49 @@ function toHex({ r, g, b }) {
     .join("")}`;
 }
 
+/** Precompute link cells once per paint (ghost ambient is O(ghosts × links)). */
+function linkCellsFromMap(linkAt, cols) {
+  const cells = [];
+  for (const [idx, item] of linkAt) {
+    const rgb = parseHexColor(item.color);
+    if (!rgb) continue;
+    cells.push({
+      row: Math.floor(idx / cols),
+      col: idx % cols,
+      rgb,
+    });
+  }
+  return cells;
+}
+
 /**
  * YouTube-style cinematic bleed: sample neighbor tile colors with distance falloff.
  * Farther ghosts stay near-black; adjacent ones pick up a soft tint.
  */
-function ambientForGhost(index, cols, linkAt) {
+function ambientForGhost(index, cols, linkCells) {
+  if (!linkCells.length) {
+    return {
+      color: GHOST_COLORS[index % GHOST_COLORS.length],
+      strength: 0,
+      glow: "rgba(255,255,255,0.05)",
+    };
+  }
   const row = Math.floor(index / cols);
   const col = index % cols;
   let r = 0;
   let g = 0;
   let b = 0;
   let w = 0;
-  for (const [idx, item] of linkAt) {
-    const lr = Math.floor(idx / cols);
-    const lc = idx % cols;
-    const d = Math.hypot(lr - row, lc - col);
-    if (d < 0.25 || d > 2.75) continue;
-    const rgb = parseHexColor(item.color);
-    if (!rgb) continue;
-    const weight = 1 / (d * d);
-    r += rgb.r * weight;
-    g += rgb.g * weight;
-    b += rgb.b * weight;
+  for (let i = 0; i < linkCells.length; i += 1) {
+    const cell = linkCells[i];
+    const dr = cell.row - row;
+    const dc = cell.col - col;
+    const d2 = dr * dr + dc * dc;
+    if (d2 < 0.06 || d2 > 7.6) continue; // ~0.25..2.75 in distance
+    const weight = 1 / d2;
+    r += cell.rgb.r * weight;
+    g += cell.rgb.g * weight;
+    b += cell.rgb.b * weight;
     w += weight;
   }
   if (w < 0.08) {
@@ -217,16 +238,17 @@ function createLinkTile(item, { clickable, onOpen, onContext }) {
   el.className = "tile";
   if (clickable) {
     el.href = item.href;
-    el.target = "_blank";
-    el.rel = "noopener noreferrer";
+    // Same tab by default — “Open in new tab” is on the context menu
     el.addEventListener("click", (e) => {
       if (e.defaultPrevented) return;
       if (typeof onOpen === "function") onOpen(item);
     });
   }
-  el.title = `${item.title} — right-click to edit`;
+  el.title = `${item.title} — right-click for more`;
   el.setAttribute("aria-label", clickable ? `Open ${item.title}` : item.title);
   el.style.setProperty("--tile-bg", item.color || "#1a1a1f");
+  const iconScale = Math.max(60, Math.min(180, Number(item.iconScale) || 100)) / 100;
+  el.style.setProperty("--tile-icon-scale", String(iconScale));
   if (item.id) el.dataset.linkId = item.id;
 
   el.addEventListener(
@@ -250,6 +272,7 @@ function createLinkTile(item, { clickable, onOpen, onContext }) {
   img.className = "tile-icon";
   img.alt = "";
   img.decoding = "async";
+  img.loading = "lazy";
   img.draggable = false;
 
   logoZone.append(letter, img);
@@ -305,13 +328,14 @@ export function renderMosaic(root, links, { clickable = true, onOpen, onContext 
     }
   }
 
+  const linkCells = linkCellsFromMap(linkAt, layout.cols);
   const frag = document.createDocumentFragment();
   for (let i = 0; i < layout.capacity; i += 1) {
     const item = linkAt.get(i);
     if (item) {
       frag.append(createLinkTile(item, { clickable, onOpen, onContext }));
     } else {
-      frag.append(createGhostTile(i, ambientForGhost(i, layout.cols, linkAt)));
+      frag.append(createGhostTile(i, ambientForGhost(i, layout.cols, linkCells)));
     }
   }
 

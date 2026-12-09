@@ -28,10 +28,16 @@
   </div>
 
   <header class="topbar">
-    <div class="brand" id="brand">
-      <img class="brand-logo" id="brandLogo" alt="" hidden />
+    <a
+      class="brand"
+      id="brand"
+      href="https://github.com/Dark-StarFace/DarkMosaic"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="DarkMosaic on GitHub"
+    >
       <span class="brand-text" id="brandText">DarkMosaic</span>
-    </div>
+    </a>
   </header>
 
   <main class="ui" id="ui">
@@ -72,8 +78,8 @@
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
   <div class="ctx-menu" id="ctxMenu" hidden role="menu">
+    <button type="button" id="ctxOpen" role="menuitem">Open in new tab</button>
     <button type="button" id="ctxEdit" role="menuitem">Edit quicklink…</button>
-    <button type="button" id="ctxOpen" role="menuitem">Open</button>
     <button type="button" id="ctxRemove" class="danger" role="menuitem">Remove</button>
   </div>
 
@@ -118,6 +124,10 @@
         <span>Or upload image (saved at 512px)</span>
         <input id="editIconFile" type="file" accept="image/*" />
       </label>
+      <label class="field">
+        <span>Icon size <em id="editIconScaleVal">100%</em></span>
+        <input id="editIconScale" type="range" min="60" max="180" step="5" />
+      </label>
       <p class="hint">Tip: square PNG/SVG with transparent background looks best on the dark tile.</p>
       <div class="edit-actions">
         <button type="button" class="mini-btn" id="editCancel">Cancel</button>
@@ -161,54 +171,16 @@
               <input id="setMosaicClickable" type="checkbox" checked />
               <span>Mosaic tiles clickable</span>
             </label>
-
-            <hr class="field-rule" />
-
-            <label class="field">
-              <span>Auto-update</span>
-              <select id="setAutoUpdate">
-                <option value="off">Off</option>
-                <option value="check" selected>Check only (notify)</option>
-                <option value="install">Auto install when possible</option>
-              </select>
-            </label>
-            <div class="update-actions">
-              <button type="button" class="mini-btn" id="checkUpdateBtn">Check for updates</button>
-              <button type="button" class="mini-btn primary" id="applyUpdateBtn" hidden>Update now</button>
-              <button type="button" class="mini-btn" id="openUpdateBtn" hidden>Download ZIP</button>
-            </div>
-            <p class="hint" id="updateStatus">Current version —</p>
           </div>
         </section>
 
         <section class="accordion" data-section="brand">
           <button class="accordion-head" type="button" aria-expanded="false">
-            <span>Brand &amp; wallpaper</span>
-            <span class="accordion-meta">Logo · left media</span>
+            <span>Wallpaper</span>
+            <span class="accordion-meta">Left media</span>
             <span class="chevron">›</span>
           </button>
           <div class="accordion-body" hidden>
-            <div class="brand-preview-row">
-              <img id="setBrandPreview" class="brand-preview" alt="" hidden />
-              <div class="brand-preview-meta">
-                <label class="field check">
-                  <input id="setShowBrandText" type="checkbox" checked />
-                  <span>Show “DarkMosaic” wordmark</span>
-                </label>
-                <button type="button" class="mini-btn" id="setBrandClear" hidden>Reset logo</button>
-              </div>
-            </div>
-            <label class="field">
-              <span>Brand logo</span>
-              <input id="setBrandFile" type="file" accept="image/*" />
-            </label>
-            <label class="field">
-              <span>Logo size <em id="brandLogoScaleVal">100%</em></span>
-              <input id="setBrandLogoScale" type="range" min="60" max="220" step="5" />
-            </label>
-
-            <hr class="field-rule" />
-
             <label class="field check">
               <input id="setLeftArtEnabled" type="checkbox" />
               <span>Show left wallpaper</span>
@@ -436,10 +408,6 @@
               </select>
             </label>
             <p class="hint" id="linksSortHint">Use ↑ ↓ on each link to reorder.</p>
-            <label class="field">
-              <span>Icon size <em id="tileIconScaleVal">100%</em></span>
-              <input id="setTileIconScale" type="range" min="60" max="180" step="5" />
-            </label>
             <form class="add-link" id="addLinkForm" autocomplete="off">
               <input id="newLinkHref" type="url" placeholder="https://youtube.com" required />
               <input id="newLinkTitle" type="text" maxlength="40" placeholder="Name (auto)" />
@@ -449,6 +417,26 @@
             <ul class="link-editor" id="linkEditor"></ul>
           </div>
         </section>
+      </div>
+
+      <div class="settings-update" id="settingsUpdate">
+        <div class="settings-update-head">
+          <span class="settings-update-title">Updates</span>
+          <span class="hint" id="updateStatus">Current version —</span>
+        </div>
+        <label class="field">
+          <span>Auto-update</span>
+          <select id="setAutoUpdate">
+            <option value="off">Off</option>
+            <option value="check" selected>Check only (notify)</option>
+            <option value="install">Auto install when possible</option>
+          </select>
+        </label>
+        <div class="update-actions">
+          <button type="button" class="mini-btn" id="checkUpdateBtn">Check for updates</button>
+          <button type="button" class="mini-btn primary" id="applyUpdateBtn" hidden>Update now</button>
+          <button type="button" class="mini-btn" id="openUpdateBtn" hidden>Download ZIP</button>
+        </div>
       </div>
     </div>
   </aside>
