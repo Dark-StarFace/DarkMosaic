@@ -42,6 +42,8 @@ export const defaultSettings = {
   updateAvailableVersion: "",
   /** Top-left brand mark (data URL) + optional wordmark */
   brandLogo: "",
+  /** Display size of brand mark (100 = default ~32px) */
+  brandLogoScale: 100,
   showBrandText: true,
   /**
    * Left half-panel wallpaper (image or muted video). Media blob in IndexedDB;
@@ -82,6 +84,8 @@ export const defaultSettings = {
   },
   /** manual | alpha | frequent */
   linksSort: "manual",
+  /** Mosaic quicklink icon size (100 = default) */
+  tileIconScale: 100,
   links: DEFAULT_LINKS,
 };
 
@@ -198,7 +202,7 @@ function normalizeLeftArt(raw = {}) {
 function normalizeBrandLogo(raw) {
   const src = String(raw || "").trim();
   if (src.startsWith("data:image/") || /^https?:\/\//i.test(src)) {
-    return src.slice(0, 500_000);
+    return src.slice(0, 1_500_000);
   }
   return "";
 }
@@ -299,6 +303,7 @@ export function normalizeSettings(raw = {}) {
       .replace(/^v/i, "")
       .slice(0, 32),
     brandLogo: normalizeBrandLogo(base.brandLogo),
+    brandLogoScale: clamp(base.brandLogoScale ?? 100, 60, 220),
     showBrandText: base.showBrandText !== false,
     leftArt: normalizeLeftArt(base.leftArt),
     heroTitle: String(base.heroTitle || defaultSettings.heroTitle).slice(0, 80),
@@ -306,6 +311,7 @@ export function normalizeSettings(raw = {}) {
     heroSubtitle: String(base.heroSubtitle || "").slice(0, 140),
     scales: normalizeScales(base.scales),
     linksSort: SORT_MODES.includes(base.linksSort) ? base.linksSort : "manual",
+    tileIconScale: clamp(base.tileIconScale ?? 100, 60, 180),
     links: links !== null ? links : defaultSettings.links.map(sanitizeLink),
   };
 }

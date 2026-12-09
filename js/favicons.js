@@ -1,6 +1,6 @@
 /**
- * Official / tab-like icons. Prefer transparent favicons (not apple-touch
- * white squares that faviconV2 size=128 often returns for GitHub/ChatGPT).
+ * Official / tab-like icons where Google proxies often return the wrong or
+ * low-res mark. Keep this list product-neutral (well-known public CDNs only).
  */
 const SITE_ICONS = {
   "mail.google.com": "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
@@ -16,6 +16,10 @@ const SITE_ICONS = {
   "translate.google.com": "https://ssl.gstatic.com/translate/favicon.ico",
   "classroom.google.com": "https://ssl.gstatic.com/classroom/favicon.ico",
   "calendar.google.com": "https://calendar.google.com/googlecalendar/images/favicons/v1/favicon.ico",
+  "maps.google.com": "https://www.google.com/images/branding/product/2x/maps_96dp.png",
+  "youtube.com": "https://www.gstatic.com/youtube/img/branding/favicon/favicon_144x144.png",
+  "youtu.be": "https://www.gstatic.com/youtube/img/branding/favicon/favicon_144x144.png",
+  "m.youtube.com": "https://www.gstatic.com/youtube/img/branding/favicon/favicon_144x144.png",
   "github.com": "https://github.githubassets.com/favicons/favicon.svg",
   "gist.github.com": "https://github.githubassets.com/favicons/favicon.svg",
   "chatgpt.com": "https://openai.com/favicon.ico",
@@ -63,10 +67,28 @@ export function brandIconForUrl(url) {
       }
     }
     if (host === "forms.google.com") return SITE_ICONS["forms.google.com"];
+    // maps.google.com and google.com/maps
+    if (host === "google.com" && /^\/maps(\/|$)/i.test(parsed.pathname || "")) {
+      return SITE_ICONS["maps.google.com"];
+    }
     return SITE_ICONS[host] || "";
   } catch {
     return "";
   }
+}
+
+/**
+ * Path-aware lookup for favicon proxies.
+ * Portal apps under a shared host (e.g. /app/… on an org domain) often need
+ * the path prefix — bare origin/ returns the parent site's icon.
+ */
+function pathAwareLookup(parsed) {
+  const parts = String(parsed.pathname || "/")
+    .split("/")
+    .filter(Boolean);
+  if (!parts.length) return `${parsed.origin}/`;
+  const depth = Math.min(2, parts.length);
+  return `${parsed.origin}/${parts.slice(0, depth).join("/")}/`;
 }
 
 function faviconLookupUrl(url) {
@@ -76,11 +98,10 @@ function faviconLookupUrl(url) {
     if (host === "gmail.com" || host === "mail.google.com") {
       return "https://mail.google.com/";
     }
-    // Keep full Workspace path so faviconV2 can distinguish Forms vs Docs
     if (host === "docs.google.com" && parsed.pathname && parsed.pathname !== "/") {
       return `${parsed.origin}${parsed.pathname.split("/").slice(0, 3).join("/")}`;
     }
-    return `${parsed.origin}/`;
+    return pathAwareLookup(parsed);
   } catch {
     return String(url || "");
   }
@@ -115,7 +136,8 @@ export function isFetchSafeFaviconUrl(src) {
 
 /**
  * Ordered favicon candidates for <img> display.
- * Brand → site /favicon.ico → V2/s2 64 → V2/s2 128 (128 last: often white apple-touch).
+ * Brand → path-aware V2/s2 (prefer page/app icon over parent org) →
+ * path /favicon.ico → origin /favicon.ico → larger sizes last.
  */
 export function faviconCandidates(url) {
   const out = [];
@@ -126,17 +148,42 @@ export function faviconCandidates(url) {
     const host = hostFromUrl(url);
     const lookup = faviconLookupUrl(url);
     const parsed = new URL(url);
+    const pathLookup = pathAwareLookup(parsed);
+    const parts = String(parsed.pathname || "/")
+      .split("/")
+      .filter(Boolean);
+
     push(brandIconForUrl(url));
-    // Display-only: <img> may load any origin; do not fetch() these in color sampling
-    push(`${parsed.origin}/favicon.ico`);
+
+    // Path-aware proxies first — prefer larger sizes for mosaic clarity
     push(
-      `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=64`
+      `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=256`
     );
-    push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`);
     push(
       `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=128`
     );
+    push(
+      `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(lookup)}&sz=256`
+    );
+    push(
+      `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(lookup)}&sz=128`
+    );
+    push(
+      `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(lookup)}&size=64`
+    );
+    push(
+      `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(lookup)}&sz=64`
+    );
+
+    if (parts.length) {
+      const base = pathLookup.endsWith("/") ? pathLookup : `${pathLookup}/`;
+      push(`${base}favicon.ico`);
+    }
+    // Origin favicon last among ico probes — often the parent org mark
+    push(`${parsed.origin}/favicon.ico`);
+
     push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`);
+    push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`);
   } catch {
     /* ignore */
   }

@@ -88,6 +88,8 @@ const els = {
   setBrandFile: document.getElementById("setBrandFile"),
   setBrandClear: document.getElementById("setBrandClear"),
   setBrandPreview: document.getElementById("setBrandPreview"),
+  setBrandLogoScale: document.getElementById("setBrandLogoScale"),
+  brandLogoScaleVal: document.getElementById("brandLogoScaleVal"),
   setLeftArtEnabled: document.getElementById("setLeftArtEnabled"),
   setLeftArtFile: document.getElementById("setLeftArtFile"),
   setLeftArtClear: document.getElementById("setLeftArtClear"),
@@ -143,6 +145,8 @@ const els = {
   linkEditor: document.getElementById("linkEditor"),
   linkCount: document.getElementById("linkCount"),
   setLinksSort: document.getElementById("setLinksSort"),
+  setTileIconScale: document.getElementById("setTileIconScale"),
+  tileIconScaleVal: document.getElementById("tileIconScaleVal"),
   linksSortHint: document.getElementById("linksSortHint"),
   addLinkForm: document.getElementById("addLinkForm"),
   newLinkTitle: document.getElementById("newLinkTitle"),
@@ -248,13 +252,25 @@ function applyScales() {
   root.style.setProperty("--scale-greeting", String(settings.scales.greeting / 100));
   root.style.setProperty("--scale-hero", String(settings.scales.hero / 100));
   root.style.setProperty("--scale-search", String(settings.scales.search / 100));
+  applyTileIconScale();
+}
+
+function applyTileIconScale() {
+  const scale = Math.max(60, Math.min(180, Number(settings?.tileIconScale) || 100)) / 100;
+  document.documentElement.style.setProperty("--tile-icon-scale", String(scale));
+  const mosaic = els.mosaic;
+  if (mosaic) mosaic.style.setProperty("--tile-icon-scale", String(scale));
 }
 
 function defaultBrandMark() {
   try {
-    return chrome.runtime.getURL("icons/icon128.png");
+    return chrome.runtime.getURL("icons/icon512.png");
   } catch {
-    return "";
+    try {
+      return chrome.runtime.getURL("icons/icon128.png");
+    } catch {
+      return "";
+    }
   }
 }
 
@@ -264,6 +280,12 @@ function brandLogoSrc() {
 
 function applyBrand() {
   const logo = brandLogoSrc();
+  const scale = Math.max(60, Math.min(220, Number(settings?.brandLogoScale) || 100));
+  const px = Math.round(32 * (scale / 100));
+  document.documentElement.style.setProperty("--brand-logo-size", `${px}px`);
+  if (els.brandLogo) {
+    els.brandLogo.style.setProperty("--brand-logo-size", `${px}px`);
+  }
   if (logo) {
     els.brandLogo.hidden = false;
     els.brandLogo.src = logo;
@@ -959,6 +981,12 @@ function fillSettingsForm() {
   }
 
   els.setShowBrandText.checked = settings.showBrandText;
+  if (els.setBrandLogoScale) {
+    els.setBrandLogoScale.value = String(settings.brandLogoScale ?? 100);
+  }
+  if (els.brandLogoScaleVal) {
+    els.brandLogoScaleVal.textContent = `${settings.brandLogoScale ?? 100}%`;
+  }
   syncBrandFormPreview();
 
   const art = settings.leftArt || {};
@@ -998,6 +1026,12 @@ function fillSettingsForm() {
   els.setSearchPlaceholder.value = settings.searchPlaceholder;
   els.setLinksSort.value = settings.linksSort;
   els.linksSortHint.textContent = SORT_HINTS[settings.linksSort] || SORT_HINTS.manual;
+  if (els.setTileIconScale) {
+    els.setTileIconScale.value = String(settings.tileIconScale ?? 100);
+  }
+  if (els.tileIconScaleVal) {
+    els.tileIconScaleVal.textContent = `${settings.tileIconScale ?? 100}%`;
+  }
 
   setScaleLabels();
   renderLinkEditor();
@@ -1224,6 +1258,7 @@ async function persistFromForm() {
     mosaicClickable: els.setMosaicClickable.checked,
     autoUpdate: els.setAutoUpdate.value,
     brandLogo: settings.brandLogo || "",
+    brandLogoScale: Number(els.setBrandLogoScale?.value) || settings.brandLogoScale || 100,
     showBrandText: els.setShowBrandText.checked,
     leftArt: {
       ...settings.leftArt,
@@ -1256,6 +1291,7 @@ async function persistFromForm() {
     searchEngine: els.setSearchEngine.value,
     searchPlaceholder: els.setSearchPlaceholder.value.trim(),
     linksSort: els.setLinksSort.value,
+    tileIconScale: Number(els.setTileIconScale?.value) || settings.tileIconScale || 100,
     scales: {
       clock: Number(els.scaleClock.value),
       date: Number(els.scaleDate.value),
@@ -1345,6 +1381,18 @@ persistEls.forEach((el) => {
   });
 });
 
+els.setTileIconScale?.addEventListener("input", () => {
+  const v = Number(els.setTileIconScale.value) || 100;
+  if (els.tileIconScaleVal) els.tileIconScaleVal.textContent = `${v}%`;
+  if (settings) {
+    settings.tileIconScale = v;
+    applyTileIconScale();
+  }
+});
+els.setTileIconScale?.addEventListener("change", () => {
+  void persistFromForm();
+});
+
 [
   els.setTabTitle,
   els.setGreetingName,
@@ -1431,7 +1479,7 @@ els.setLeftArtLookReset.addEventListener("click", () => {
 els.setBrandFile.addEventListener("change", () => {
   const file = els.setBrandFile.files?.[0];
   if (!file) return;
-  void resizeImageFile(file, 128)
+  void resizeImageFile(file, 512)
     .then(async (dataUrl) => {
       settings = await saveSettings({ brandLogo: dataUrl });
       els.setBrandFile.value = "";
@@ -1441,6 +1489,18 @@ els.setBrandFile.addEventListener("change", () => {
     .catch(() => {
       els.setBrandFile.value = "";
     });
+});
+
+els.setBrandLogoScale?.addEventListener("input", () => {
+  const v = Number(els.setBrandLogoScale.value) || 100;
+  if (els.brandLogoScaleVal) els.brandLogoScaleVal.textContent = `${v}%`;
+  if (settings) {
+    settings.brandLogoScale = v;
+    applyBrand();
+  }
+});
+els.setBrandLogoScale?.addEventListener("change", () => {
+  void persistFromForm();
 });
 
 els.setBrandClear.addEventListener("click", () => {
@@ -1756,7 +1816,7 @@ els.editLinkForm.querySelectorAll('input[name="editIconMode"]').forEach((radio) 
 els.editIconFile.addEventListener("change", () => {
   const file = els.editIconFile.files?.[0];
   if (!file) return;
-  void resizeImageFile(file)
+  void resizeImageFile(file, 512)
     .then((dataUrl) => {
       const customRadio = els.editLinkForm.querySelector('input[name="editIconMode"][value="custom"]');
       if (customRadio) customRadio.checked = true;

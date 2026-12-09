@@ -115,7 +115,7 @@
         <input id="editIconCustom" type="url" placeholder="https://…/logo.png" />
       </label>
       <label class="field">
-        <span>Or upload image (resized to 128px)</span>
+        <span>Or upload image (saved at 512px)</span>
         <input id="editIconFile" type="file" accept="image/*" />
       </label>
       <p class="hint">Tip: square PNG/SVG with transparent background looks best on the dark tile.</p>
@@ -202,6 +202,10 @@
               <span>Brand logo</span>
               <input id="setBrandFile" type="file" accept="image/*" />
             </label>
+            <label class="field">
+              <span>Logo size <em id="brandLogoScaleVal">100%</em></span>
+              <input id="setBrandLogoScale" type="range" min="60" max="220" step="5" />
+            </label>
 
             <hr class="field-rule" />
 
@@ -217,6 +221,7 @@
               <span>Upload image or video</span>
               <input id="setLeftArtFile" type="file" accept="image/*,video/mp4,video/webm,video/*" />
             </label>
+            <p class="hint">Video: muted mp4/webm, max ~80MB. No duration cap (shorter = smoother).</p>
             <button type="button" class="mini-btn" id="setLeftArtClear" hidden>Remove wallpaper</button>
             <label class="field">
               <span>Position X <em id="leftArtXVal">50%</em></span>
@@ -431,6 +436,10 @@
               </select>
             </label>
             <p class="hint" id="linksSortHint">Use ↑ ↓ on each link to reorder.</p>
+            <label class="field">
+              <span>Icon size <em id="tileIconScaleVal">100%</em></span>
+              <input id="setTileIconScale" type="range" min="60" max="180" step="5" />
+            </label>
             <form class="add-link" id="addLinkForm" autocomplete="off">
               <input id="newLinkHref" type="url" placeholder="https://youtube.com" required />
               <input id="newLinkTitle" type="text" maxlength="40" placeholder="Name (auto)" />

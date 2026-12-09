@@ -10,7 +10,7 @@ Brand family: Darklyra · DarkAstra · Darkbinary · **DarkMosaic** (akun `Dark-
 Load unpacked: `chrome://extensions` → Developer mode → Load unpacked → folder yang berisi `manifest.json`.  
 Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 
-**Versi:** `1.1.1` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
+**Versi:** `1.1.2` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
 
 ## Stack
 - `manifest.json` — MV3, `chrome_url_overrides.newtab`, storage + host favicon (gstatic / s2)

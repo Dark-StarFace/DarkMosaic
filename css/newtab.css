@@ -358,21 +358,24 @@ body.has-video-wallpaper .search {
   z-index: 1;
 }
 
-/* Fixed box so tiny 16–32px favicons scale up like large logos */
+/* Quicklink icons — size driven by --tile-icon-scale (Customize → Quicklinks) */
 .tile-icon {
-  width: 56%;
-  height: 56%;
-  max-width: 104px;
-  max-height: 104px;
+  --tile-icon-base: 64%;
+  --tile-icon-max: 128px;
+  width: calc(var(--tile-icon-base) * var(--tile-icon-scale, 1));
+  height: calc(var(--tile-icon-base) * var(--tile-icon-scale, 1));
+  max-width: calc(var(--tile-icon-max) * var(--tile-icon-scale, 1));
+  max-height: calc(var(--tile-icon-max) * var(--tile-icon-scale, 1));
   object-fit: contain;
   object-position: center;
+  image-rendering: -webkit-optimize-contrast;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
   transition: transform 280ms ease;
   pointer-events: none;
 }
 
 .tile-letter {
-  font-size: clamp(1.4rem, 3.4vw, 2.6rem);
+  font-size: calc(clamp(1.4rem, 3.4vw, 2.6rem) * var(--tile-icon-scale, 1));
   font-weight: 700;
   color: rgba(255, 255, 255, 0.9);
   text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
@@ -492,9 +495,10 @@ a.tile:focus-visible .tile-icon {
 }
 
 .brand-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  --brand-logo-size: 32px;
+  width: var(--brand-logo-size);
+  height: var(--brand-logo-size);
+  border-radius: calc(var(--brand-logo-size) * 0.22);
   object-fit: cover;
   flex-shrink: 0;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
