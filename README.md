@@ -1,70 +1,44 @@
-# 🧩 DarkMosaic
+# DarkMosaic
 
-Chrome MV3 **New Tab** 
+**Your links, as a living wall.**
 
-Brand family: **Darklyra · DarkAstra · Darkbinary · DarkPortal · DarkMosaic** (`Dark-StarFace`)
+A Chrome New Tab that turns quicklinks into a tilted mosaic — clock, greeting, and search on the left; your covers on the right.
 
-[![Release](https://img.shields.io/github/v/release/Dark-StarFace/DarkMosaic?style=flat-square)](https://github.com/Dark-StarFace/DarkMosaic/releases)
+[![Release](https://img.shields.io/github/v/release/Dark-StarFace/DarkMosaic?style=flat-square)](https://github.com/Dark-StarFace/DarkMosaic/releases/latest)
 [![License](https://img.shields.io/github/license/Dark-StarFace/DarkMosaic?style=flat-square)](LICENSE)
 
----
-
-## ✨ Highlights
-
-- 🧱 **Mosaic quicklinks** — tilted covers, auto favicon/name/color, right-click edit
-- 🖼️ **Left wallpaper** — image or muted video, free pan X/Y, soft blend into mosaic
-- 🏷️ **Brand mark** — ecosystem-style icon + optional custom logo
-- 🔎 **Search** — engines + **search by image** (Lens / Bing Visual / DDG)
-- 🔄 **In-app updates** — check / notify / optional auto-install from GitHub Releases
-- 🎛️ **Customize** — clock, date, greeting, headline, sort (manual / alpha / frequent)
+<p align="center">
+  <img src="assets/promo/readme-hero.png" alt="DarkMosaic new tab — widgets left, mosaic wall right" width="920" />
+</p>
 
 ---
 
-## 🚀 Load unpacked
+## Why DarkMosaic
 
-1. Open `chrome://extensions`
-2. Enable **Developer mode**
-3. **Load unpacked** → folder with `manifest.json`
+Most new tabs are a search box and a row of tiny favicons. DarkMosaic makes every shortcut a **cover** on a cinematic wall — readable, clickable, and yours.
+
+- **One click** opens in the same tab; right-click for new tab, edit, or remove
+- **Per-tile icons** — auto favicon, letter, or custom; resize each one in Edit
+- **Ambient glow** on empty tiles, soft light from neighbors
+- **Left wallpaper** — image or muted video, pan & fade into the mosaic
+- **Search by image** when your engine supports it
+- **Updates in-app** — notify badge, or auto-install after you allow once
+
+<p align="center">
+  <img src="assets/promo/readme-mosaic.png" alt="Close-up of DarkMosaic quicklink tiles" width="720" />
+</p>
+
+---
+
+## Install in a minute
+
+1. Download the latest [`DarkMosaic-x.y.z.zip`](https://github.com/Dark-StarFace/DarkMosaic/releases/latest)
+2. Extract the folder
+3. `chrome://extensions` → **Developer mode** → **Load unpacked**
 4. Open a new tab
 
-Reload the same folder after updates. Settings live in `chrome.storage.local` (`darkmosaic.settings`).
+Later: Customize → **Updates** at the bottom of the panel → Check / Update now.
 
 ---
 
-## 📦 Versioning
-
-SemVer: **MAJOR.MINOR.PATCH**
-
-| Bump | When |
-|------|------|
-| 🚀 **Major** `x.0.0` | Breaking / first public milestone |
-| ✨ **Minor** `0.x.0` | Features (backward compatible) |
-| 🩹 **Patch** `0.0.x` | Fixes / polish |
-
-Current: see [`VERSION`](VERSION) ↔ `manifest.json`.
-
----
-
-## 🔄 Updates (in-app)
-
-**Customize → General**
-
-- 🔕 Off
-- 🔔 **Check only (notify)** — default; badge + toast when a release is newer
-- ⚡ Auto install — after you run **Update now** once (pick Load unpacked folder + Allow)
-
-Release assets: `DarkMosaic-x.y.z.zip` (GitHub attaches SHA-256 for integrity).
-
----
-
-## 🛠️ Stack
-
-`manifest.json` · `newtab.html` · `css/` · `js/` (storage, mosaic, favicons, media, **updater**) · `icons/`
-
-Sibling: [DarkPortal](https://github.com/Dark-StarFace/DarkPortal) — similar updater & favicon patterns; keep repos separate.
-
----
-
-## 📄 License
-
-MIT — see sibling projects under `Dark-StarFace`.
+Part of the [Dark-StarFace](https://github.com/Dark-StarFace) family · MIT
