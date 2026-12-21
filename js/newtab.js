@@ -14,7 +14,15 @@ import {
   suggestTileColor,
   titlesMatchAuto,
 } from "./sites.js";
-import { clearLeftArtBlob, loadLeftArtBlob, saveLeftArtBlob } from "./media.js";
+import {
+  addMedia,
+  deleteMedia,
+  getMediaRecord,
+  getMediaThumbUrl,
+  listMedia,
+  migrateLegacyLeftArt,
+  MEDIA_MAX_COUNT,
+} from "./media.js";
 import {
   applyUpdateFromZip,
   checkForUpdates,
@@ -89,6 +97,8 @@ const els = {
   setLeftArtClear: document.getElementById("setLeftArtClear"),
   setLeftArtPreview: document.getElementById("setLeftArtPreview"),
   setLeftArtMeta: document.getElementById("setLeftArtMeta"),
+  leftArtLibrary: document.getElementById("leftArtLibrary"),
+  metaWallpaper: document.getElementById("metaWallpaper"),
   setLeftArtX: document.getElementById("setLeftArtX"),
   setLeftArtY: document.getElementById("setLeftArtY"),
   setLeftArtZoom: document.getElementById("setLeftArtZoom"),
@@ -185,8 +195,8 @@ let editTitleAuto = true;
 let editColorAuto = true;
 let suppressCtxCloseUntil = 0;
 let leftArtObjectUrl = "";
-let leftArtPreviewUrl = "";
-let leftArtBlobStamp = 0;
+let leftArtActiveId = "";
+const leftArtThumbUrls = new Map();
 let toastTimer = 0;
 let pendingZipUrl = "";
 let pendingPageUrl = "";
@@ -265,11 +275,15 @@ function revokeLeftArtUrls() {
     URL.revokeObjectURL(leftArtObjectUrl);
     leftArtObjectUrl = "";
   }
-  if (leftArtPreviewUrl) {
-    URL.revokeObjectURL(leftArtPreviewUrl);
-    leftArtPreviewUrl = "";
+  leftArtActiveId = "";
+  for (const url of leftArtThumbUrls.values()) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore */
+    }
   }
-  leftArtBlobStamp = 0;
+  leftArtThumbUrls.clear();
 }
 
 function stopLeftArtVideo() {
@@ -366,23 +380,63 @@ function applyLeftArtLook(art = settings?.leftArt, { isVideo = false } = {}) {
   layoutLeftArtMedia(art);
 }
 
+async function resolveActiveLeftArt() {
+  const art = settings?.leftArt || {};
+  let activeId = String(art.activeId || "");
+
+  // Migrate legacy single-blob → library once, then pin activeId
+  try {
+    const migratedId = await migrateLegacyLeftArt();
+    if (migratedId && !activeId) {
+      activeId = migratedId;
+      settings = await saveSettings({
+        leftArt: {
+          ...art,
+          activeId,
+          hasMedia: true,
+          enabled: art.enabled !== false,
+        },
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+
+  if (!activeId) {
+    const items = await listMedia();
+    if (items.length) {
+      activeId = items[items.length - 1].id;
+      settings = await saveSettings({
+        leftArt: { ...settings.leftArt, activeId, hasMedia: true },
+      });
+    }
+  }
+
+  if (!activeId) return null;
+  return getMediaRecord(activeId);
+}
+
 async function applyLeftArt() {
   const art = settings.leftArt || {};
 
   let mediaUrl = "";
   let kind = art.kind === "video" ? "video" : "image";
+  let recordId = "";
 
   try {
-    const stored = await loadLeftArtBlob();
+    const stored = await resolveActiveLeftArt();
     if (stored?.blob) {
-      const stamp = Number(stored.updatedAt) || 0;
-      if (!leftArtObjectUrl || stamp !== leftArtBlobStamp) {
+      recordId = stored.id || "";
+      if (!leftArtObjectUrl || leftArtActiveId !== recordId) {
         if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
         leftArtObjectUrl = URL.createObjectURL(stored.blob);
-        leftArtBlobStamp = stamp;
+        leftArtActiveId = recordId;
       }
       mediaUrl = leftArtObjectUrl;
-      kind = stored.kind === "video" || String(stored.mime || "").startsWith("video/") ? "video" : "image";
+      kind =
+        stored.kind === "video" || String(stored.type || "").startsWith("video/")
+          ? "video"
+          : "image";
     }
   } catch {
     /* fall through to legacy src */
@@ -786,22 +840,6 @@ async function resizeImageFile(file, size = 128) {
   return canvas.toDataURL("image/png");
 }
 
-/** Keep aspect; cap longest side — JPEG for storage-friendly left art. */
-async function resizePhotoFile(file, maxSide = 1600) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("canvas");
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close?.();
-  return canvas.toDataURL("image/jpeg", 0.84);
-}
-
 function syncLeftArtFormLabels() {
   els.leftArtXVal.textContent = `${els.setLeftArtX.value}%`;
   els.leftArtYVal.textContent = `${els.setLeftArtY.value}%`;
@@ -816,50 +854,108 @@ function syncLeftArtFormLabels() {
 }
 
 async function syncLeftArtFormPreview() {
-  if (leftArtPreviewUrl) {
-    URL.revokeObjectURL(leftArtPreviewUrl);
-    leftArtPreviewUrl = "";
-  }
   const art = settings?.leftArt || {};
-  let preview = "";
-  let label = "";
+  const activeId = String(art.activeId || "");
+  let items = [];
   try {
-    const stored = await loadLeftArtBlob();
-    if (stored?.blob) {
-      leftArtPreviewUrl = URL.createObjectURL(stored.blob);
-      preview = leftArtPreviewUrl;
-      const kind =
-        stored.kind === "video" || String(stored.mime || "").startsWith("video/")
-          ? "Video"
-          : "Image";
-      label = `${kind}${stored.name ? ` · ${stored.name}` : ""} · muted loop`;
-    }
+    items = await listMedia();
   } catch {
-    /* ignore */
+    items = [];
   }
-  if (!preview && art.src) {
-    preview = art.src;
-    label = "Image · saved in settings";
+
+  // Keep thumb URL map in sync (revoke removed)
+  const keep = new Set(items.map((m) => m.id));
+  for (const [id, url] of leftArtThumbUrls) {
+    if (!keep.has(id)) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+      leftArtThumbUrls.delete(id);
+    }
   }
-  if (preview && art.kind !== "video") {
-    els.setLeftArtPreview.hidden = false;
-    els.setLeftArtPreview.src = preview;
-  } else if (preview && art.kind === "video") {
-    // Still show first frame if browser can; otherwise hide img
-    els.setLeftArtPreview.hidden = false;
-    els.setLeftArtPreview.src = preview;
-  } else {
+
+  if (els.leftArtLibrary) {
+    els.leftArtLibrary.replaceChildren();
+    for (const item of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `left-art-card${item.id === activeId ? " is-active" : ""}`;
+      btn.dataset.mediaId = item.id;
+      btn.title = item.name || "Wallpaper";
+
+      const img = document.createElement("img");
+      img.alt = "";
+      img.decoding = "async";
+      img.loading = "lazy";
+      let thumb = leftArtThumbUrls.get(item.id) || "";
+      if (!thumb) {
+        try {
+          thumb = await getMediaThumbUrl(item.id);
+          if (thumb) leftArtThumbUrls.set(item.id, thumb);
+        } catch {
+          thumb = "";
+        }
+      }
+      if (thumb) img.src = thumb;
+      btn.append(img);
+
+      const badge = document.createElement("span");
+      badge.className = "left-art-card-badge";
+      badge.textContent = item.kind === "video" ? "Video" : "Image";
+      btn.append(badge);
+
+      btn.addEventListener("click", () => {
+        void selectLeftArtMedia(item.id);
+      });
+      els.leftArtLibrary.append(btn);
+    }
+  }
+
+  const active = items.find((m) => m.id === activeId) || items[items.length - 1] || null;
+  if (els.setLeftArtMeta) {
+    if (!items.length) {
+      els.setLeftArtMeta.hidden = false;
+      els.setLeftArtMeta.textContent = "No media yet — upload to build a library.";
+    } else {
+      els.setLeftArtMeta.hidden = false;
+      const label = active?.name ? ` · ${active.name}` : "";
+      els.setLeftArtMeta.textContent = `${items.length}/${MEDIA_MAX_COUNT} saved${label}`;
+    }
+  }
+  if (els.setLeftArtClear) {
+    els.setLeftArtClear.hidden = !activeId;
+    els.setLeftArtClear.textContent = "Remove from library";
+  }
+  if (els.setLeftArtPreview) {
     els.setLeftArtPreview.hidden = true;
     els.setLeftArtPreview.removeAttribute("src");
   }
-  if (label) {
-    els.setLeftArtMeta.hidden = false;
-    els.setLeftArtMeta.textContent = label;
-  } else {
-    els.setLeftArtMeta.hidden = true;
-    els.setLeftArtMeta.textContent = "";
+  if (els.metaWallpaper) {
+    els.metaWallpaper.textContent = items.length ? `${items.length} media` : "Empty";
   }
-  els.setLeftArtClear.hidden = !preview;
+}
+
+async function selectLeftArtMedia(id) {
+  if (!id || !settings) return;
+  const record = await getMediaRecord(id);
+  if (!record?.blob) return;
+  const kind =
+    record.kind === "video" || String(record.type || "").startsWith("video/") ? "video" : "image";
+  settings = await saveSettings({
+    leftArt: {
+      ...settings.leftArt,
+      activeId: id,
+      kind,
+      hasMedia: true,
+      enabled: true,
+      src: "",
+    },
+  });
+  if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = true;
+  await syncLeftArtFormPreview();
+  await applyLeftArt();
 }
 
 function paintMosaic() {
@@ -1404,25 +1500,15 @@ els.setLeftArtLookReset.addEventListener("click", () => {
 els.setLeftArtFile.addEventListener("change", () => {
   const file = els.setLeftArtFile.files?.[0];
   if (!file) return;
-  const isVideo = String(file.type || "").startsWith("video/");
   void (async () => {
     try {
-      let blob = file;
-      let kind = isVideo ? "video" : "image";
-      if (!isVideo) {
-        const dataUrl = await resizePhotoFile(file, 1600);
-        const res = await fetch(dataUrl);
-        blob = await res.blob();
-        kind = "image";
-      } else if (file.size > 80 * 1024 * 1024) {
-        throw new Error("Video too large (max ~80MB)");
-      }
-      await saveLeftArtBlob(blob, { kind, name: file.name, mime: blob.type || file.type });
+      const meta = await addMedia(file);
       settings = await saveSettings({
         leftArt: {
           ...settings.leftArt,
           src: "",
-          kind,
+          kind: meta.kind === "video" ? "video" : "image",
+          activeId: meta.id,
           hasMedia: true,
           enabled: true,
         },
@@ -1431,30 +1517,52 @@ els.setLeftArtFile.addEventListener("change", () => {
       els.setLeftArtEnabled.checked = true;
       await syncLeftArtFormPreview();
       await applyLeftArt();
-    } catch {
+      showToast("Added to wallpaper library");
+    } catch (err) {
       els.setLeftArtFile.value = "";
+      showToast(err?.message || "Could not add media");
     }
   })();
 });
 
 els.setLeftArtClear.addEventListener("click", () => {
   void (async () => {
+    const activeId = String(settings?.leftArt?.activeId || "");
+    if (!activeId) return;
     try {
-      await clearLeftArtBlob();
+      await deleteMedia(activeId);
     } catch {
       /* ignore */
     }
-    revokeLeftArtUrls();
+    if (leftArtActiveId === activeId) {
+      if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+      leftArtObjectUrl = "";
+      leftArtActiveId = "";
+    }
+    const thumb = leftArtThumbUrls.get(activeId);
+    if (thumb) {
+      try {
+        URL.revokeObjectURL(thumb);
+      } catch {
+        /* ignore */
+      }
+      leftArtThumbUrls.delete(activeId);
+    }
+
+    const remaining = await listMedia();
+    const nextId = remaining.length ? remaining[remaining.length - 1].id : "";
+    const nextRecord = nextId ? await getMediaRecord(nextId) : null;
     settings = await saveSettings({
       leftArt: {
         ...settings.leftArt,
+        activeId: nextId,
+        kind: nextRecord?.kind === "video" ? "video" : "image",
+        hasMedia: Boolean(nextId),
+        enabled: Boolean(nextId) && settings.leftArt.enabled !== false,
         src: "",
-        kind: "image",
-        hasMedia: false,
-        enabled: false,
       },
     });
-    els.setLeftArtEnabled.checked = false;
+    if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = settings.leftArt.enabled;
     await syncLeftArtFormPreview();
     await applyLeftArt();
   })();

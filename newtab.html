@@ -177,7 +177,7 @@
         <section class="accordion" data-section="brand">
           <button class="accordion-head" type="button" aria-expanded="false">
             <span>Wallpaper</span>
-            <span class="accordion-meta">Left media</span>
+            <span class="accordion-meta" id="metaWallpaper">Library</span>
             <span class="chevron">›</span>
           </button>
           <div class="accordion-body" hidden>
@@ -185,16 +185,15 @@
               <input id="setLeftArtEnabled" type="checkbox" />
               <span>Show left wallpaper</span>
             </label>
-            <div class="left-art-preview-wrap">
-              <img id="setLeftArtPreview" class="left-art-preview" alt="" hidden />
-              <p class="hint" id="setLeftArtMeta" hidden></p>
-            </div>
+            <p class="hint" id="setLeftArtMeta">No media yet — upload to build a library.</p>
+            <div class="left-art-library" id="leftArtLibrary" aria-label="Wallpaper library"></div>
             <label class="field">
-              <span>Upload image or video</span>
+              <span>Add image or video</span>
               <input id="setLeftArtFile" type="file" accept="image/*,video/mp4,video/webm,video/*" />
             </label>
-            <p class="hint">Video: muted mp4/webm, max ~80MB. No duration cap (shorter = smoother).</p>
-            <button type="button" class="mini-btn" id="setLeftArtClear" hidden>Remove wallpaper</button>
+            <p class="hint">Saved in a local library (max 16). Video: muted mp4/webm, ~80MB each.</p>
+            <button type="button" class="mini-btn" id="setLeftArtClear" hidden>Remove from library</button>
+            <img id="setLeftArtPreview" class="left-art-preview" alt="" hidden />
             <label class="field">
               <span>Position X <em id="leftArtXVal">50%</em></span>
               <input id="setLeftArtX" type="range" min="0" max="100" step="1" />

@@ -1,56 +1,286 @@
-/** Lightweight IndexedDB for left-panel wallpaper (image/video blobs). */
+/** IndexedDB library for left-panel wallpapers (multiple image/video blobs). */
 
 const DB_NAME = "darkmosaic.media";
-const STORE = "blobs";
-const KEY = "leftArt";
+const DB_VERSION = 2;
+const LEGACY_STORE = "blobs";
+const LEGACY_KEY = "leftArt";
+const LIBRARY_STORE = "library";
+
+export const MEDIA_MAX_COUNT = 16;
+export const MEDIA_MAX_FILE_BYTES = 80 * 1024 * 1024;
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      if (!db.objectStoreNames.contains(LEGACY_STORE)) {
+        db.createObjectStore(LEGACY_STORE);
+      }
+      if (!db.objectStoreNames.contains(LIBRARY_STORE)) {
+        db.createObjectStore(LIBRARY_STORE, { keyPath: "id" });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error("idb"));
   });
 }
 
-export async function saveLeftArtBlob(blob, meta = {}) {
-  const db = await openDb();
+function txDone(tx) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(
-      {
-        blob,
-        mime: blob.type || meta.mime || "",
-        kind: meta.kind || (String(blob.type || "").startsWith("video/") ? "video" : "image"),
-        name: String(meta.name || "").slice(0, 120),
-        updatedAt: Date.now(),
-      },
-      KEY
-    );
-    tx.oncomplete = () => resolve(true);
-    tx.onerror = () => reject(tx.error || new Error("idb put"));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("idb tx"));
+    tx.onabort = () => reject(tx.error || new Error("idb abort"));
   });
 }
 
-export async function loadLeftArtBlob() {
+async function generateImageThumbnail(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+    });
+    const width = 240;
+    const ratio = img.height / img.width || 0.56;
+    const height = Math.max(1, Math.round(width * ratio));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+    return await new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.82);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function generateVideoThumbnail(sourceBlob, seekTo = 1) {
+  const url = URL.createObjectURL(sourceBlob);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = url;
+  try {
+    await new Promise((resolve, reject) => {
+      video.addEventListener("loadeddata", () => resolve(), { once: true });
+      video.addEventListener("error", () => reject(new Error("thumb")), { once: true });
+    });
+    const duration = Number.isFinite(video.duration) ? video.duration : 1;
+    const target = Math.min(Math.max(seekTo, 0.05), Math.max(duration * 0.12, 0.05));
+    video.currentTime = target;
+    await new Promise((resolve) => {
+      video.addEventListener("seeked", () => resolve(), { once: true });
+    });
+    const width = 240;
+    const ratio =
+      video.videoWidth && video.videoHeight ? video.videoHeight / video.videoWidth : 9 / 16;
+    const height = Math.max(1, Math.round(width * ratio));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(video, 0, 0, width, height);
+    return await new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.82);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+    video.removeAttribute("src");
+    video.load();
+  }
+}
+
+/** One-time: move old single leftArt blob into the library. */
+export async function migrateLegacyLeftArt() {
+  const db = await openDb();
+  const legacy = await new Promise((resolve, reject) => {
+    const tx = db.transaction(LEGACY_STORE, "readonly");
+    const req = tx.objectStore(LEGACY_STORE).get(LEGACY_KEY);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error || new Error("idb get"));
+  });
+  if (!legacy?.blob) return null;
+
+  const existing = await listMedia();
+  if (existing.length) {
+    // Library already populated — drop legacy slot
+    await clearLegacySlot();
+    return null;
+  }
+
+  const kind =
+    legacy.kind === "video" || String(legacy.mime || "").startsWith("video/") ? "video" : "image";
+  let thumbBlob = null;
+  try {
+    thumbBlob =
+      kind === "video"
+        ? await generateVideoThumbnail(legacy.blob)
+        : await generateImageThumbnail(legacy.blob);
+  } catch {
+    thumbBlob = null;
+  }
+
+  const id = crypto.randomUUID();
+  const record = {
+    id,
+    name: String(legacy.name || "Wallpaper").slice(0, 120),
+    type: legacy.mime || legacy.blob.type || (kind === "video" ? "video/mp4" : "image/jpeg"),
+    kind,
+    size: legacy.blob.size || 0,
+    created: Number(legacy.updatedAt) || Date.now(),
+    blob: legacy.blob,
+    thumbBlob,
+  };
+
+  const db2 = await openDb();
+  const tx = db2.transaction([LIBRARY_STORE, LEGACY_STORE], "readwrite");
+  tx.objectStore(LIBRARY_STORE).put(record);
+  tx.objectStore(LEGACY_STORE).delete(LEGACY_KEY);
+  await txDone(tx);
+  return id;
+}
+
+async function clearLegacySlot() {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(LEGACY_STORE, "readwrite");
+    tx.objectStore(LEGACY_STORE).delete(LEGACY_KEY);
+    await txDone(tx);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Meta only (no blobs) — for library UI. */
+export async function listMedia() {
+  await migrateLegacyLeftArt().catch(() => null);
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const req = tx.objectStore(STORE).get(KEY);
+    const tx = db.transaction(LIBRARY_STORE, "readonly");
+    const req = tx.objectStore(LIBRARY_STORE).getAll();
+    req.onsuccess = () => {
+      const items = (req.result || [])
+        .map(({ blob, thumbBlob, ...meta }) => ({
+          ...meta,
+          hasThumb: Boolean(thumbBlob),
+        }))
+        .sort((a, b) => (a.created || 0) - (b.created || 0));
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error || new Error("idb list"));
+  });
+}
+
+export async function getMediaRecord(id) {
+  if (!id) return null;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LIBRARY_STORE, "readonly");
+    const req = tx.objectStore(LIBRARY_STORE).get(id);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => reject(req.error || new Error("idb get"));
   });
 }
 
-export async function clearLeftArtBlob() {
+export async function getMediaThumbUrl(id) {
+  const record = await getMediaRecord(id);
+  if (!record) return "";
+  if (record.thumbBlob) return URL.createObjectURL(record.thumbBlob);
+  if (record.blob && record.kind === "image") return URL.createObjectURL(record.blob);
+  return "";
+}
+
+export async function addMedia(file) {
+  const isVideo =
+    String(file.type || "").startsWith("video/") || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
+  const isImage =
+    String(file.type || "").startsWith("image/") ||
+    /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+  if (!isVideo && !isImage) throw new Error("Pick a video or image file");
+  if (file.size > MEDIA_MAX_FILE_BYTES) {
+    throw new Error("File too large (max ~80MB)");
+  }
+  const existing = await listMedia();
+  if (existing.length >= MEDIA_MAX_COUNT) {
+    throw new Error(`Library full (max ${MEDIA_MAX_COUNT})`);
+  }
+
+  const kind = isVideo ? "video" : "image";
+  let blob = file;
+  if (!isVideo) {
+    // Keep storage lean — resize still images like before
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, w, h);
+    bitmap.close?.();
+    blob = await new Promise((resolve) => {
+      canvas.toBlob((b) => resolve(b), "image/jpeg", 0.84);
+    });
+  }
+
+  let thumbBlob = null;
+  try {
+    thumbBlob =
+      kind === "video" ? await generateVideoThumbnail(blob) : await generateImageThumbnail(blob);
+  } catch {
+    thumbBlob = null;
+  }
+
+  const record = {
+    id: crypto.randomUUID(),
+    name: String(file.name || "Wallpaper").slice(0, 120),
+    type: blob.type || file.type || (kind === "video" ? "video/mp4" : "image/jpeg"),
+    kind,
+    size: blob.size || file.size || 0,
+    created: Date.now(),
+    blob,
+    thumbBlob,
+  };
+
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(KEY);
-    tx.oncomplete = () => resolve(true);
-    tx.onerror = () => reject(tx.error || new Error("idb del"));
+  const tx = db.transaction(LIBRARY_STORE, "readwrite");
+  tx.objectStore(LIBRARY_STORE).put(record);
+  await txDone(tx);
+  const { blob: _b, thumbBlob: _t, ...meta } = record;
+  return meta;
+}
+
+export async function deleteMedia(id) {
+  if (!id) return;
+  const db = await openDb();
+  const tx = db.transaction(LIBRARY_STORE, "readwrite");
+  tx.objectStore(LIBRARY_STORE).delete(id);
+  await txDone(tx);
+}
+
+/** @deprecated — single-slot API kept for migration callers */
+export async function saveLeftArtBlob(blob, meta = {}) {
+  const file = new File([blob], meta.name || "wallpaper", {
+    type: blob.type || meta.mime || "application/octet-stream",
   });
+  return addMedia(file);
+}
+
+export async function loadLeftArtBlob() {
+  await migrateLegacyLeftArt().catch(() => null);
+  const items = await listMedia();
+  if (!items.length) return null;
+  const newest = items[items.length - 1];
+  return getMediaRecord(newest.id);
+}
+
+export async function clearLeftArtBlob() {
+  const items = await listMedia();
+  await Promise.all(items.map((m) => deleteMedia(m.id)));
+  await clearLegacySlot();
 }

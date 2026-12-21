@@ -54,6 +54,8 @@ export const defaultSettings = {
     enabled: false,
     kind: "image",
     hasMedia: false,
+    /** Active library item id (IndexedDB). Empty = none selected. */
+    activeId: "",
     src: "",
     /** Free pan on the “paper”: 50=center, 0/100=mostly off-page (peek). Zoom sizes the sheet. */
     posX: 50,
@@ -168,7 +170,8 @@ function normalizeLeftArt(raw = {}) {
   const okSrc =
     src.startsWith("data:image/") || /^https?:\/\//i.test(src) ? src.slice(0, 2_500_000) : "";
   const kind = base.kind === "video" ? "video" : "image";
-  const hasMedia = base.hasMedia === true || Boolean(okSrc);
+  const activeId = String(base.activeId || "").slice(0, 64);
+  const hasMedia = base.hasMedia === true || Boolean(okSrc) || Boolean(activeId);
   // Migrate old extent/fade (resized the box) → blendStart/blendEnd (mask only)
   let blendStart = base.blendStart;
   let blendEnd = base.blendEnd;
@@ -185,6 +188,7 @@ function normalizeLeftArt(raw = {}) {
     enabled: base.enabled === true,
     kind,
     hasMedia,
+    activeId,
     src: okSrc,
     posX: clamp(base.posX ?? 50, 0, 100),
     posY: clamp(base.posY ?? 50, 0, 100),
