@@ -248,6 +248,27 @@ export async function getMediaThumbUrl(id) {
   return "";
 }
 
+/** Generate + persist thumb if missing (best-effort; never throws). */
+export async function ensureMediaThumbnail(id) {
+  const record = await getMediaRecord(id);
+  if (!record?.blob) return null;
+  if (record.thumbBlob) return record.thumbBlob;
+  try {
+    const thumbBlob =
+      record.kind === "video"
+        ? await generateVideoThumbnail(record.blob)
+        : await generateImageThumbnail(record.blob);
+    if (!(thumbBlob instanceof Blob)) return null;
+    const db = await openDb();
+    const tx = db.transaction(LIBRARY_STORE, "readwrite");
+    tx.objectStore(LIBRARY_STORE).put({ ...record, thumbBlob });
+    await txDone(tx);
+    return thumbBlob;
+  } catch {
+    return null;
+  }
+}
+
 async function maybeResizeImage(file) {
   try {
     const bitmap = await createImageBitmap(file);

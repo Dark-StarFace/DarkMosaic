@@ -17,6 +17,7 @@ import {
 import {
   addMedia,
   deleteMedia,
+  ensureMediaThumbnail,
   getMediaRecord,
   getMediaThumbUrl,
   listMedia,
@@ -855,80 +856,151 @@ function syncLeftArtFormLabels() {
   els.leftArtOverlayVal.textContent = `${els.setLeftArtOverlay.value}%`;
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatBytes(n) {
+  const bytes = Number(n) || 0;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+function revokeLeftArtThumb(id) {
+  const url = leftArtThumbUrls.get(id);
+  if (!url) return;
+  try {
+    URL.revokeObjectURL(url);
+  } catch {
+    /* ignore */
+  }
+  leftArtThumbUrls.delete(id);
+}
+
+let leftArtLibraryGen = 0;
+
 async function syncLeftArtFormPreview() {
   const art = settings?.leftArt || {};
   const activeId = String(art.activeId || "");
+  const gen = ++leftArtLibraryGen;
   let items = [];
   try {
     items = await listMedia();
   } catch {
     items = [];
   }
+  if (gen !== leftArtLibraryGen) return;
 
-  // Keep thumb URL map in sync (revoke removed)
   const keep = new Set(items.map((m) => m.id));
-  for (const [id, url] of leftArtThumbUrls) {
-    if (!keep.has(id)) {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        /* ignore */
-      }
-      leftArtThumbUrls.delete(id);
-    }
+  for (const id of [...leftArtThumbUrls.keys()]) {
+    if (!keep.has(id)) revokeLeftArtThumb(id);
   }
 
   if (els.leftArtLibrary) {
     els.leftArtLibrary.replaceChildren();
     for (const item of items) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `left-art-card${item.id === activeId ? " is-active" : ""}`;
-      btn.dataset.mediaId = item.id;
-      btn.title = item.name || "Wallpaper";
+      if (!item.hasThumb && !leftArtThumbUrls.has(item.id)) {
+        void ensureMediaThumbnail(item.id)
+          .then((thumb) => {
+            if (!thumb || gen !== leftArtLibraryGen) return;
+            void syncLeftArtFormPreview();
+          })
+          .catch(() => {});
+      }
 
-      const img = document.createElement("img");
-      img.alt = "";
-      img.decoding = "async";
-      img.loading = "lazy";
+      const card = document.createElement("div");
+      card.className = `left-art-card${item.id === activeId ? " is-active" : ""}`;
+      card.dataset.mediaId = item.id;
+
+      const thumbBtn = document.createElement("button");
+      thumbBtn.type = "button";
+      thumbBtn.className = "left-art-thumb";
+      thumbBtn.title = "Use this wallpaper";
+
       let thumb = leftArtThumbUrls.get(item.id) || "";
       if (!thumb) {
         try {
           thumb = await getMediaThumbUrl(item.id);
+          if (gen !== leftArtLibraryGen) return;
           if (thumb) leftArtThumbUrls.set(item.id, thumb);
         } catch {
           thumb = "";
         }
       }
-      if (thumb) img.src = thumb;
-      btn.append(img);
-
-      const badge = document.createElement("span");
-      badge.className = "left-art-card-badge";
-      badge.textContent = item.kind === "video" ? "Video" : "Image";
-      btn.append(badge);
-
-      btn.addEventListener("click", () => {
+      if (thumb) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.decoding = "async";
+        img.src = thumb;
+        thumbBtn.append(img);
+      } else {
+        const fallback = document.createElement("span");
+        fallback.className = "left-art-thumb-fallback";
+        fallback.textContent = item.kind === "video" ? "Video" : "Image";
+        thumbBtn.append(fallback);
+      }
+      const play = document.createElement("span");
+      play.className = "left-art-thumb-play";
+      play.textContent = item.kind === "video" ? "▶" : "▣";
+      thumbBtn.append(play);
+      thumbBtn.addEventListener("click", () => {
         void selectLeftArtMedia(item.id);
       });
-      els.leftArtLibrary.append(btn);
+
+      const meta = document.createElement("div");
+      meta.className = "left-art-card-meta";
+      const name = item.name || "Wallpaper";
+      meta.innerHTML = `<strong title="${escapeHtml(name)}">${escapeHtml(name)}</strong><span>${
+        item.kind === "video" ? "Video" : "Image"
+      } · ${formatBytes(item.size)}${item.id === activeId ? " · Active" : ""}</span>`;
+
+      const actions = document.createElement("div");
+      actions.className = "left-art-card-actions";
+
+      const useBtn = document.createElement("button");
+      useBtn.type = "button";
+      useBtn.className = "mini-btn";
+      useBtn.textContent = item.id === activeId ? "Active" : "Use";
+      useBtn.disabled = item.id === activeId;
+      useBtn.addEventListener("click", () => {
+        void selectLeftArtMedia(item.id);
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "mini-btn danger";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", () => {
+        void removeLeftArtMedia(item.id);
+      });
+
+      actions.append(useBtn, delBtn);
+      const right = document.createElement("div");
+      right.className = "left-art-card-right";
+      right.append(meta, actions);
+      card.append(thumbBtn, right);
+      els.leftArtLibrary.append(card);
     }
   }
 
-  const active = items.find((m) => m.id === activeId) || items[items.length - 1] || null;
+  const active = items.find((m) => m.id === activeId) || null;
   if (els.setLeftArtMeta) {
+    els.setLeftArtMeta.hidden = false;
     if (!items.length) {
-      els.setLeftArtMeta.hidden = false;
       els.setLeftArtMeta.textContent = "No media yet — upload to build a library.";
     } else {
-      els.setLeftArtMeta.hidden = false;
       const label = active?.name ? ` · ${active.name}` : "";
       els.setLeftArtMeta.textContent = `${items.length}/${MEDIA_MAX_COUNT} saved${label}`;
     }
   }
   if (els.setLeftArtClear) {
-    els.setLeftArtClear.hidden = !activeId;
-    els.setLeftArtClear.textContent = "Remove from library";
+    els.setLeftArtClear.hidden = !items.length;
+    els.setLeftArtClear.textContent = "Clear library";
   }
   if (els.setLeftArtPreview) {
     els.setLeftArtPreview.hidden = true;
@@ -963,6 +1035,68 @@ async function selectLeftArtMedia(id) {
   if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = true;
   await syncLeftArtFormPreview();
   await applyLeftArt();
+  showToast("Wallpaper applied");
+}
+
+async function removeLeftArtMedia(id) {
+  if (!id || !settings) return;
+  try {
+    await deleteMedia(id);
+  } catch {
+    /* ignore */
+  }
+  revokeLeftArtThumb(id);
+  if (leftArtActiveId === id) {
+    if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+    leftArtObjectUrl = "";
+    leftArtActiveId = "";
+  }
+
+  const remaining = await listMedia();
+  const wasActive = String(settings.leftArt?.activeId || "") === id;
+  let nextId = String(settings.leftArt?.activeId || "");
+  if (wasActive || !remaining.some((m) => m.id === nextId)) {
+    nextId = remaining.length ? remaining[remaining.length - 1].id : "";
+  }
+  const nextRecord = nextId ? await getMediaRecord(nextId) : null;
+  settings = await saveSettings({
+    leftArt: {
+      ...settings.leftArt,
+      activeId: nextId,
+      kind: nextRecord?.kind === "video" ? "video" : "image",
+      hasMedia: Boolean(nextId),
+      enabled: Boolean(nextId) ? settings.leftArt.enabled !== false : false,
+      src: "",
+    },
+  });
+  if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = settings.leftArt.enabled === true;
+  await syncLeftArtFormPreview();
+  await applyLeftArt();
+  showToast("Removed");
+}
+
+async function clearLeftArtLibrary() {
+  if (!settings) return;
+  const items = await listMedia();
+  if (!items.length) return;
+  await Promise.all(items.map((m) => deleteMedia(m.id).catch(() => {})));
+  for (const id of [...leftArtThumbUrls.keys()]) revokeLeftArtThumb(id);
+  if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+  leftArtObjectUrl = "";
+  leftArtActiveId = "";
+  settings = await saveSettings({
+    leftArt: {
+      ...settings.leftArt,
+      activeId: "",
+      hasMedia: false,
+      enabled: false,
+      src: "",
+    },
+  });
+  if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = false;
+  await syncLeftArtFormPreview();
+  await applyLeftArt();
+  showToast("Library cleared");
 }
 
 function paintMosaic() {
@@ -1538,46 +1672,7 @@ els.setLeftArtFile.addEventListener("change", () => {
 });
 
 els.setLeftArtClear.addEventListener("click", () => {
-  void (async () => {
-    const activeId = String(settings?.leftArt?.activeId || "");
-    if (!activeId) return;
-    try {
-      await deleteMedia(activeId);
-    } catch {
-      /* ignore */
-    }
-    if (leftArtActiveId === activeId) {
-      if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
-      leftArtObjectUrl = "";
-      leftArtActiveId = "";
-    }
-    const thumb = leftArtThumbUrls.get(activeId);
-    if (thumb) {
-      try {
-        URL.revokeObjectURL(thumb);
-      } catch {
-        /* ignore */
-      }
-      leftArtThumbUrls.delete(activeId);
-    }
-
-    const remaining = await listMedia();
-    const nextId = remaining.length ? remaining[remaining.length - 1].id : "";
-    const nextRecord = nextId ? await getMediaRecord(nextId) : null;
-    settings = await saveSettings({
-      leftArt: {
-        ...settings.leftArt,
-        activeId: nextId,
-        kind: nextRecord?.kind === "video" ? "video" : "image",
-        hasMedia: Boolean(nextId),
-        enabled: Boolean(nextId) && settings.leftArt.enabled !== false,
-        src: "",
-      },
-    });
-    if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = settings.leftArt.enabled;
-    await syncLeftArtFormPreview();
-    await applyLeftArt();
-  })();
+  void clearLeftArtLibrary();
 });
 
 const scaleMap = [

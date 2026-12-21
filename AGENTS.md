@@ -10,7 +10,7 @@ Brand family: Darklyra · DarkAstra · Darkbinary · **DarkMosaic** (akun `Dark-
 Load unpacked: `chrome://extensions` → Developer mode → Load unpacked → folder yang berisi `manifest.json`.  
 Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 
-**Versi:** `1.3.1` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
+**Versi:** `1.3.2` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
 
 ## Stack
 - `manifest.json` — MV3, `chrome_url_overrides.newtab`, storage + host favicon (gstatic / s2)
@@ -40,7 +40,7 @@ Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 - Sort: `manual` (↑↓) | `alpha` | `frequent` (`clickCount` saat tile dibuka)
 - Links http/https only; tiap link punya `id`; **array kosong valid** (jangan reset ke default)
 - Watermark kiri atas teks “DarkMosaic” saja (link ke GitHub repo) — tanpa logo/setting brand
-- Left wallpaper: image/video mute; **local library** (multi upload, switch without re-pick); **native aspect** (no cover-crop to panel); contain×zoom + free X/Y pan on/off paper; soft edge `blendStart`→`blendEnd`
+- Left wallpaper: image/video mute; **local library** (multi upload, Use/Delete per item, Clear library); **native aspect** (no cover-crop to panel); contain×zoom + free X/Y pan on/off paper; soft edge `blendStart`→`blendEnd`
 - Look dasar ala DarkPortal: brightness / contrast / saturate / blur / overlay (+ pos X/Y)
 - Icon extension: keluarga Darklyra/Darkbinary; accent default **teal** `#0D9488`
 - In-app updater (cek/notify/auto-install) via GitHub Releases `DarkMosaic-x.y.z.zip`
