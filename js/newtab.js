@@ -417,15 +417,13 @@ async function resolveActiveLeftArt() {
 }
 
 async function applyLeftArt() {
-  const art = settings.leftArt || {};
-
   let mediaUrl = "";
-  let kind = art.kind === "video" ? "video" : "image";
+  let kind = "image";
   let recordId = "";
 
   try {
     const stored = await resolveActiveLeftArt();
-    if (stored?.blob) {
+    if (stored?.blob instanceof Blob && stored.blob.size > 0) {
       recordId = stored.id || "";
       if (!leftArtObjectUrl || leftArtActiveId !== recordId) {
         if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
@@ -442,6 +440,8 @@ async function applyLeftArt() {
     /* fall through to legacy src */
   }
 
+  // Re-read after resolve/migrate may have patched settings
+  const art = settings?.leftArt || {};
   if (!mediaUrl && art.src) {
     mediaUrl = art.src;
     kind = "image";
@@ -483,7 +483,9 @@ async function applyLeftArt() {
     stopLeftArtVideo();
     els.leftArtImg.hidden = false;
     els.leftArtImg.onload = () => layoutLeftArtMedia(settings.leftArt);
-    els.leftArtImg.src = mediaUrl;
+    if (els.leftArtImg.src !== mediaUrl) {
+      els.leftArtImg.src = mediaUrl;
+    }
     if (els.leftArtImg.complete) layoutLeftArtMedia(art);
   }
 }
@@ -940,9 +942,14 @@ async function syncLeftArtFormPreview() {
 async function selectLeftArtMedia(id) {
   if (!id || !settings) return;
   const record = await getMediaRecord(id);
-  if (!record?.blob) return;
+  if (!(record?.blob instanceof Blob) || record.blob.size <= 0) return;
   const kind =
     record.kind === "video" || String(record.type || "").startsWith("video/") ? "video" : "image";
+  if (leftArtActiveId !== id) {
+    if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+    leftArtObjectUrl = "";
+    leftArtActiveId = "";
+  }
   settings = await saveSettings({
     leftArt: {
       ...settings.leftArt,
@@ -1499,10 +1506,16 @@ els.setLeftArtLookReset.addEventListener("click", () => {
 
 els.setLeftArtFile.addEventListener("change", () => {
   const file = els.setLeftArtFile.files?.[0];
+  els.setLeftArtFile.value = "";
   if (!file) return;
   void (async () => {
     try {
+      showToast("Adding wallpaper…");
       const meta = await addMedia(file);
+      // Force object-URL refresh for the new active item
+      if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+      leftArtObjectUrl = "";
+      leftArtActiveId = "";
       settings = await saveSettings({
         leftArt: {
           ...settings.leftArt,
@@ -1513,13 +1526,12 @@ els.setLeftArtFile.addEventListener("change", () => {
           enabled: true,
         },
       });
-      els.setLeftArtFile.value = "";
       els.setLeftArtEnabled.checked = true;
       await syncLeftArtFormPreview();
       await applyLeftArt();
       showToast("Added to wallpaper library");
     } catch (err) {
-      els.setLeftArtFile.value = "";
+      console.error("[DarkMosaic] add wallpaper", err);
       showToast(err?.message || "Could not add media");
     }
   })();
