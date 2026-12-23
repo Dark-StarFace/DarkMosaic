@@ -11,6 +11,14 @@ const HANDLE_DB = "darkmosaic-fs";
 const HANDLE_STORE = "handles";
 const HANDLE_KEY = "installDir";
 
+export function isStoreInstall() {
+  try {
+    return Boolean(chrome.runtime.getManifest().update_url);
+  } catch {
+    return false;
+  }
+}
+
 export function localVersion() {
   try {
     return chrome.runtime.getManifest().version || "0.0.0";

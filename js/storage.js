@@ -30,6 +30,12 @@ export const defaultSettings = {
   showDate: true,
   showSearch: true,
   showHero: true,
+  showWeather: false,
+  weatherQuery: "",
+  weatherName: "",
+  weatherLat: null,
+  weatherLon: null,
+  weatherUnit: "celsius",
   mosaicClickable: true,
   accentColor: "#0D9488",
   veilStrength: 70,
@@ -73,6 +79,10 @@ export const defaultSettings = {
     saturate: 100,
     blur: 0,
     overlay: 28,
+    /** off | tab | interval */
+    cycleMode: "off",
+    cycleEveryMin: 15,
+    lastCycleAt: 0,
   },
   heroTitle: "Your links, as a living wall",
   heroAccent: "living wall",
@@ -83,6 +93,7 @@ export const defaultSettings = {
     greeting: 100,
     hero: 100,
     search: 100,
+    weather: 100,
   },
   /** manual | alpha | frequent */
   linksSort: "manual",
@@ -91,6 +102,8 @@ export const defaultSettings = {
 
 const SORT_MODES = ["manual", "alpha", "frequent"];
 const AUTO_UPDATE = ["off", "check", "install"];
+const CYCLE_MODES = ["off", "tab", "interval"];
+const WEATHER_UNITS = ["celsius", "fahrenheit"];
 
 const KEY = "darkmosaic.settings";
 
@@ -161,6 +174,7 @@ function normalizeScales(raw = {}) {
     greeting: clamp(base.greeting, 60, 160),
     hero: clamp(base.hero, 60, 160),
     search: clamp(base.search, 60, 160),
+    weather: clamp(base.weather ?? 100, 60, 160),
   };
 }
 
@@ -200,6 +214,9 @@ function normalizeLeftArt(raw = {}) {
     saturate: clamp(base.saturate ?? 100, 0, 200),
     blur: clamp(base.blur ?? 0, 0, 20),
     overlay: clamp(base.overlay ?? 28, 0, 70),
+    cycleMode: CYCLE_MODES.includes(base.cycleMode) ? base.cycleMode : "off",
+    cycleEveryMin: clamp(base.cycleEveryMin ?? 15, 1, 180),
+    lastCycleAt: Math.max(0, Number(base.lastCycleAt) || 0),
   };
 }
 
@@ -295,6 +312,22 @@ export function normalizeSettings(raw = {}) {
     showDate: base.showDate !== false,
     showSearch: base.showSearch !== false,
     showHero: base.showHero !== false,
+    showWeather: base.showWeather === true,
+    weatherQuery: String(base.weatherQuery || "").slice(0, 80),
+    weatherName: String(base.weatherName || "").slice(0, 80),
+    weatherLat:
+      base.weatherLat == null || base.weatherLat === ""
+        ? null
+        : Number.isFinite(Number(base.weatherLat))
+          ? Number(base.weatherLat)
+          : null,
+    weatherLon:
+      base.weatherLon == null || base.weatherLon === ""
+        ? null
+        : Number.isFinite(Number(base.weatherLon))
+          ? Number(base.weatherLon)
+          : null,
+    weatherUnit: WEATHER_UNITS.includes(base.weatherUnit) ? base.weatherUnit : "celsius",
     mosaicClickable: base.mosaicClickable !== false,
     accentColor: accent,
     veilStrength: clamp(base.veilStrength ?? 70, 0, 95),

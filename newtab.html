@@ -45,6 +45,11 @@
       <div class="greeting" id="greeting"></div>
       <div class="clock" id="clock">00:00</div>
       <div class="date" id="date"></div>
+      <div class="weather" id="weather" hidden>
+        <span class="weather-icon" id="weatherIcon">🌡️</span>
+        <span class="weather-temp" id="weatherTemp">—</span>
+        <span class="weather-place" id="weatherPlace"></span>
+      </div>
 
       <h1 class="hero-title" id="heroTitle"></h1>
       <p class="hero-sub" id="heroSubtitle"></p>
@@ -171,6 +176,15 @@
               <input id="setMosaicClickable" type="checkbox" checked />
               <span>Mosaic tiles clickable</span>
             </label>
+            <div class="field-rule"></div>
+            <div class="backup-row">
+              <button type="button" class="mini-btn" id="exportBackupBtn">Export backup</button>
+              <label class="mini-btn backup-import">
+                Import backup
+                <input id="importBackupInput" type="file" accept=".zip,application/zip" hidden />
+              </label>
+            </div>
+            <p class="hint">Backup includes settings and the wallpaper library.</p>
           </div>
         </section>
 
@@ -189,9 +203,26 @@
             <div class="left-art-library" id="leftArtLibrary" aria-label="Wallpaper library"></div>
             <label class="field">
               <span>Add image or video</span>
-              <input id="setLeftArtFile" type="file" accept="image/*,video/mp4,video/webm,video/*" />
+              <input id="setLeftArtFile" type="file" accept="image/*,video/mp4,video/webm,video/*" multiple />
             </label>
-            <p class="hint">Local library (max 16). Use / Delete per item. Video: muted mp4/webm, ~80MB.</p>
+            <div class="left-art-progress" id="leftArtProgress" hidden>
+              <div class="left-art-progress-bar" id="leftArtProgressBar"></div>
+              <span id="leftArtProgressLabel">Adding…</span>
+            </div>
+            <p class="hint">Local library (max 16). Use / Delete per item. Video: muted mp4/webm.</p>
+            <p class="hint" id="setLeftArtWarn" hidden>Large media may affect performance.</p>
+            <label class="field">
+              <span>Cycle</span>
+              <select id="setLeftArtCycle">
+                <option value="off">Off</option>
+                <option value="tab">Each new tab</option>
+                <option value="interval">On a timer</option>
+              </select>
+            </label>
+            <label class="field" id="leftArtCycleEveryWrap" hidden>
+              <span>Every <em id="leftArtCycleEveryVal">15 min</em></span>
+              <input id="setLeftArtCycleEvery" type="range" min="1" max="180" step="1" />
+            </label>
             <button type="button" class="mini-btn danger" id="setLeftArtClear" hidden>Clear library</button>
             <img id="setLeftArtPreview" class="left-art-preview" alt="" hidden />
             <label class="field">
@@ -359,6 +390,41 @@
           </div>
         </section>
 
+        <section class="accordion" data-section="weather">
+          <button class="accordion-head" type="button" aria-expanded="false">
+            <span>Weather</span>
+            <span class="accordion-meta" id="metaWeather">Off</span>
+            <span class="chevron">›</span>
+          </button>
+          <div class="accordion-body" hidden>
+            <label class="field check">
+              <input id="setShowWeather" type="checkbox" />
+              <span>Show weather</span>
+            </label>
+            <label class="field">
+              <span>City</span>
+              <input id="setWeatherQuery" type="text" maxlength="80" placeholder="e.g. Jakarta" />
+            </label>
+            <button type="button" class="mini-btn" id="weatherSearchBtn">Find city</button>
+            <label class="field" id="weatherPickWrap" hidden>
+              <span>Matches</span>
+              <select id="weatherPick"></select>
+            </label>
+            <p class="hint" id="weatherStatus">No city yet.</p>
+            <label class="field">
+              <span>Unit</span>
+              <select id="setWeatherUnit">
+                <option value="celsius">Celsius</option>
+                <option value="fahrenheit">Fahrenheit</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Size <em id="scaleWeatherVal">100%</em></span>
+              <input id="scaleWeather" type="range" min="60" max="160" step="5" />
+            </label>
+          </div>
+        </section>
+
         <section class="accordion" data-section="search">
           <button class="accordion-head" type="button" aria-expanded="false">
             <span>Search</span>
@@ -401,12 +467,12 @@
             <label class="field">
               <span>Sort order</span>
               <select id="setLinksSort">
-                <option value="manual">Manual (↑ ↓)</option>
+                <option value="manual">Manual (drag or ↑ ↓)</option>
                 <option value="alpha">A → Z</option>
                 <option value="frequent">Most opened first</option>
               </select>
             </label>
-            <p class="hint" id="linksSortHint">Use ↑ ↓ on each link to reorder.</p>
+            <p class="hint" id="linksSortHint">Drag a row, or use ↑ ↓ to reorder.</p>
             <form class="add-link" id="addLinkForm" autocomplete="off">
               <input id="newLinkHref" type="url" placeholder="https://youtube.com" required />
               <input id="newLinkTitle" type="text" maxlength="40" placeholder="Name (auto)" />

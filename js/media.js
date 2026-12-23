@@ -8,7 +8,8 @@ const LEGACY_KEY = "leftArt";
 const LIBRARY_STORE = "library";
 
 export const MEDIA_MAX_COUNT = 16;
-export const MEDIA_MAX_FILE_BYTES = 80 * 1024 * 1024;
+/** TablissNG-style: warn, do not reject. Duration is unlimited. */
+export const MEDIA_LARGE_WARN_BYTES = 2 * 1024 * 1024;
 
 const THUMB_TIMEOUT_MS = 8000;
 
@@ -298,9 +299,6 @@ export async function addMedia(file) {
     String(file.type || "").startsWith("image/") ||
     /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
   if (!isVideo && !isImage) throw new Error("Pick a video or image file");
-  if (file.size > MEDIA_MAX_FILE_BYTES) {
-    throw new Error("File too large (max ~80MB)");
-  }
 
   const existing = await listMedia();
   if (existing.length >= MEDIA_MAX_COUNT) {
@@ -326,10 +324,18 @@ export async function addMedia(file) {
     thumbBlob: null,
   };
 
-  const db = await openDb();
-  const tx = db.transaction(LIBRARY_STORE, "readwrite");
-  tx.objectStore(LIBRARY_STORE).put(record);
-  await txDone(tx);
+  try {
+    const db = await openDb();
+    const tx = db.transaction(LIBRARY_STORE, "readwrite");
+    tx.objectStore(LIBRARY_STORE).put(record);
+    await txDone(tx);
+  } catch (err) {
+    const name = err?.name || err?.error?.name || "";
+    if (name === "QuotaExceededError" || /quota/i.test(String(err?.message || err))) {
+      throw new Error("Not enough browser storage for that file");
+    }
+    throw err;
+  }
 
   // Best-effort thumb after save (timeout so seek/decode can't hang the UI)
   try {
@@ -361,6 +367,26 @@ export async function deleteMedia(id) {
   const tx = db.transaction(LIBRARY_STORE, "readwrite");
   tx.objectStore(LIBRARY_STORE).delete(id);
   await txDone(tx);
+}
+
+export async function putMediaRecord(record) {
+  if (!record?.id || !(record.blob instanceof Blob)) {
+    throw new Error("Invalid media record");
+  }
+  const db = await openDb();
+  const tx = db.transaction(LIBRARY_STORE, "readwrite");
+  tx.objectStore(LIBRARY_STORE).put(record);
+  await txDone(tx);
+}
+
+export async function clearLibrary() {
+  const items = await listMedia();
+  await Promise.all(items.map((m) => deleteMedia(m.id)));
+  await clearLegacySlot();
+}
+
+export function libraryBytes(items = []) {
+  return items.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
 }
 
 /** @deprecated — single-slot API kept for migration callers */

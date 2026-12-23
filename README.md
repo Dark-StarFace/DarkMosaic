@@ -20,7 +20,8 @@ Most new tabs are a search box and a row of tiny favicons. DarkMosaic makes ever
 - **One click** opens in the same tab; right-click for new tab, edit, or remove
 - **Per-tile icons** — auto favicon, letter, or custom; resize each one in Edit
 - **Ambient glow** on empty tiles, soft light from neighbors
-- **Left wallpaper** — image or muted video, pan & fade into the mosaic
+- **Left wallpaper library** — image or muted video, pan & fade into the mosaic, cycle, backup
+- **Weather** — optional Open-Meteo city conditions
 - **Search by image** when your engine supports it
 - **Updates in-app** — notify badge, or auto-install after you allow once
 

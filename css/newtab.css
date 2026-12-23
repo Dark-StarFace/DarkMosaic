@@ -18,6 +18,11 @@
   box-sizing: border-box;
 }
 
+/* Author `display:flex/grid` otherwise beats the UA [hidden] rule */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -627,6 +632,45 @@ a.tile:focus-visible .tile-icon {
   display: none;
 }
 
+.left-art-progress {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.35rem 0 0.2rem;
+}
+
+.left-art-progress-bar {
+  height: 6px;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 160ms ease;
+}
+
+.left-art-progress span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.backup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.backup-import {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.link-row.is-dragging {
+  opacity: 0.55;
+}
+
+.link-row[draggable="true"] {
+  cursor: grab;
+}
+
 .field-rule {
   border: 0;
   border-top: 1px solid var(--line);
@@ -768,6 +812,25 @@ a.tile:focus-visible .tile-icon {
   color: var(--muted);
   font-size: calc(clamp(0.9rem, 1.8vw, 1.05rem) * var(--scale-date, 1));
   margin-bottom: 0.55rem;
+}
+
+.weather {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: calc(clamp(0.9rem, 1.8vw, 1.05rem) * var(--scale-weather, 1));
+  margin: -0.2rem 0 0.45rem;
+  pointer-events: auto;
+}
+
+.weather-temp {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.weather-place {
+  opacity: 0.85;
 }
 
 .hero-title {
@@ -1146,9 +1209,19 @@ a.tile:focus-visible .tile-icon {
 
 .link-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 0.9fr) minmax(0, 1.2fr) 28px 32px 28px 28px 28px;
+  grid-template-columns: 16px 28px minmax(0, 0.9fr) minmax(0, 1.2fr) 28px 32px 28px 28px 28px;
   gap: 0.3rem;
   align-items: center;
+}
+
+.link-drag {
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: -0.12em;
+  line-height: 1;
+  user-select: none;
+  cursor: grab;
+  text-align: center;
 }
 
 .link-meta {
@@ -1198,7 +1271,7 @@ a.tile:focus-visible .tile-icon {
 
 @media (max-width: 720px) {
   .link-row {
-    grid-template-columns: 28px 1fr 28px 28px 28px;
+    grid-template-columns: 16px 28px 1fr 28px 28px 28px;
   }
 
   .link-row .link-color,

@@ -22,11 +22,16 @@ import {
   getMediaThumbUrl,
   listMedia,
   migrateLegacyLeftArt,
+  libraryBytes,
   MEDIA_MAX_COUNT,
+  MEDIA_LARGE_WARN_BYTES,
 } from "./media.js";
+import { exportBackupZip, importBackupZip } from "./backup.js";
+import { fetchWeather, geocodeCity } from "./weather.js";
 import {
   applyUpdateFromZip,
   checkForUpdates,
+  isStoreInstall,
   isPackagedReleaseZip,
   localVersion,
   parseSha256Digest,
@@ -98,8 +103,32 @@ const els = {
   setLeftArtClear: document.getElementById("setLeftArtClear"),
   setLeftArtPreview: document.getElementById("setLeftArtPreview"),
   setLeftArtMeta: document.getElementById("setLeftArtMeta"),
+  setLeftArtWarn: document.getElementById("setLeftArtWarn"),
   leftArtLibrary: document.getElementById("leftArtLibrary"),
+  leftArtProgress: document.getElementById("leftArtProgress"),
+  leftArtProgressBar: document.getElementById("leftArtProgressBar"),
+  leftArtProgressLabel: document.getElementById("leftArtProgressLabel"),
+  setLeftArtCycle: document.getElementById("setLeftArtCycle"),
+  setLeftArtCycleEvery: document.getElementById("setLeftArtCycleEvery"),
+  leftArtCycleEveryVal: document.getElementById("leftArtCycleEveryVal"),
+  leftArtCycleEveryWrap: document.getElementById("leftArtCycleEveryWrap"),
   metaWallpaper: document.getElementById("metaWallpaper"),
+  exportBackupBtn: document.getElementById("exportBackupBtn"),
+  importBackupInput: document.getElementById("importBackupInput"),
+  weather: document.getElementById("weather"),
+  weatherIcon: document.getElementById("weatherIcon"),
+  weatherTemp: document.getElementById("weatherTemp"),
+  weatherPlace: document.getElementById("weatherPlace"),
+  metaWeather: document.getElementById("metaWeather"),
+  setShowWeather: document.getElementById("setShowWeather"),
+  setWeatherQuery: document.getElementById("setWeatherQuery"),
+  weatherSearchBtn: document.getElementById("weatherSearchBtn"),
+  weatherPickWrap: document.getElementById("weatherPickWrap"),
+  weatherPick: document.getElementById("weatherPick"),
+  weatherStatus: document.getElementById("weatherStatus"),
+  setWeatherUnit: document.getElementById("setWeatherUnit"),
+  scaleWeather: document.getElementById("scaleWeather"),
+  scaleWeatherVal: document.getElementById("scaleWeatherVal"),
   setLeftArtX: document.getElementById("setLeftArtX"),
   setLeftArtY: document.getElementById("setLeftArtY"),
   setLeftArtZoom: document.getElementById("setLeftArtZoom"),
@@ -177,7 +206,7 @@ const els = {
 };
 
 const SORT_HINTS = {
-  manual: "Use ↑ ↓ on each link to reorder.",
+  manual: "Drag a row, or use ↑ ↓ to reorder.",
   alpha: "Sorted A→Z by name.",
   frequent: "Most-opened tiles first. Opening a tile counts as a hit.",
 };
@@ -198,6 +227,9 @@ let suppressCtxCloseUntil = 0;
 let leftArtObjectUrl = "";
 let leftArtActiveId = "";
 const leftArtThumbUrls = new Map();
+let leftArtNotifyPending = true;
+let lastLeftArtError = "";
+let lastLeftArtErrorAt = 0;
 let toastTimer = 0;
 let pendingZipUrl = "";
 let pendingPageUrl = "";
@@ -257,6 +289,7 @@ function applyScales() {
   root.style.setProperty("--scale-greeting", String(settings.scales.greeting / 100));
   root.style.setProperty("--scale-hero", String(settings.scales.hero / 100));
   root.style.setProperty("--scale-search", String(settings.scales.search / 100));
+  root.style.setProperty("--scale-weather", String((settings.scales.weather || 100) / 100));
 }
 
 function readEditIconScale() {
@@ -417,10 +450,11 @@ async function resolveActiveLeftArt() {
   return getMediaRecord(activeId);
 }
 
-async function applyLeftArt() {
+async function applyLeftArt({ notify = false } = {}) {
   let mediaUrl = "";
   let kind = "image";
   let recordId = "";
+  const wantId = String(settings?.leftArt?.activeId || "");
 
   try {
     const stored = await resolveActiveLeftArt();
@@ -437,8 +471,11 @@ async function applyLeftArt() {
           ? "video"
           : "image";
     }
-  } catch {
-    /* fall through to legacy src */
+  } catch (err) {
+    console.error("[DarkMosaic] read wallpaper", err);
+    hideLeftArtMedia();
+    if (notify) toastLeftArtError("Could not read saved wallpaper");
+    return false;
   }
 
   // Re-read after resolve/migrate may have patched settings
@@ -446,6 +483,12 @@ async function applyLeftArt() {
   if (!mediaUrl && art.src) {
     mediaUrl = art.src;
     kind = "image";
+  }
+
+  if (!mediaUrl && (wantId || art.activeId) && art.enabled === true) {
+    hideLeftArtMedia();
+    if (notify) toastLeftArtError("Saved wallpaper is missing from storage");
+    return false;
   }
 
   const on = art.enabled === true && Boolean(mediaUrl);
@@ -459,9 +502,10 @@ async function applyLeftArt() {
     els.leftArtImg.hidden = true;
     els.leftArtImg.removeAttribute("src");
     stopLeftArtVideo();
-    return;
+    return true;
   }
 
+  let decoded = false;
   if (kind === "video") {
     els.leftArtImg.hidden = true;
     els.leftArtImg.removeAttribute("src");
@@ -472,23 +516,105 @@ async function applyLeftArt() {
     els.leftArtVideo.playsInline = true;
     els.leftArtVideo.setAttribute("playsinline", "");
     els.leftArtVideo.onloadedmetadata = () => layoutLeftArtMedia(settings.leftArt);
-    if (els.leftArtVideo.src !== mediaUrl) {
-      els.leftArtVideo.src = mediaUrl;
-    }
-    if (!document.hidden) {
+    const srcChanged = els.leftArtVideo.getAttribute("src") !== mediaUrl;
+    if (srcChanged) els.leftArtVideo.src = mediaUrl;
+    decoded = await waitForLeftArtVideo(!srcChanged);
+    if (decoded && !document.hidden) {
       const play = els.leftArtVideo.play();
       if (play?.catch) play.catch(() => {});
     }
-    layoutLeftArtMedia(art);
+    if (decoded) layoutLeftArtMedia(art);
   } else {
     stopLeftArtVideo();
     els.leftArtImg.hidden = false;
-    els.leftArtImg.onload = () => layoutLeftArtMedia(settings.leftArt);
-    if (els.leftArtImg.src !== mediaUrl) {
-      els.leftArtImg.src = mediaUrl;
-    }
-    if (els.leftArtImg.complete) layoutLeftArtMedia(art);
+    const srcChanged = els.leftArtImg.getAttribute("src") !== mediaUrl;
+    if (srcChanged) els.leftArtImg.src = mediaUrl;
+    decoded = await waitForLeftArtImage(!srcChanged);
+    if (decoded) layoutLeftArtMedia(art);
   }
+
+  if (!decoded) {
+    hideLeftArtMedia();
+    if (notify) toastLeftArtError("This device could not play that wallpaper");
+    return false;
+  }
+  return true;
+}
+
+async function fallbackLeftArtIfNeeded() {
+  if (!settings?.leftArt?.enabled) return;
+  const applied = await applyLeftArt({ notify: false });
+  if (applied) return;
+  let items = [];
+  try {
+    items = await listMedia();
+  } catch {
+    toastLeftArtError("Could not read saved wallpaper");
+    return;
+  }
+  const current = String(settings.leftArt.activeId || "");
+  for (const item of items) {
+    if (item.id === current) continue;
+    const record = await getMediaRecord(item.id).catch(() => null);
+    if (!(record?.blob instanceof Blob)) continue;
+    const kind =
+      record.kind === "video" || String(record.type || "").startsWith("video/") ? "video" : "image";
+    if (!(await probeLeftArtDecode(record.blob, kind))) continue;
+    settings = await saveSettings({
+      leftArt: {
+        ...settings.leftArt,
+        activeId: item.id,
+        kind,
+        hasMedia: true,
+        enabled: true,
+        src: "",
+      },
+    });
+    if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+    leftArtObjectUrl = "";
+    leftArtActiveId = "";
+    const ok = await applyLeftArt({ notify: false });
+    if (ok) {
+      toastLeftArtError("Active wallpaper failed — switched to another library item");
+      return;
+    }
+  }
+  toastLeftArtError("This device could not play that wallpaper");
+}
+
+async function maybeCycleWallpaper() {
+  const art = settings?.leftArt || {};
+  if (!art.enabled || art.cycleMode === "off") return;
+  let items = [];
+  try {
+    items = await listMedia();
+  } catch {
+    return;
+  }
+  if (items.length < 2) return;
+  const now = Date.now();
+  if (art.cycleMode === "interval") {
+    const wait = Math.max(1, Number(art.cycleEveryMin) || 15) * 60 * 1000;
+    if (art.lastCycleAt && now - art.lastCycleAt < wait) return;
+  }
+  const idx = Math.max(
+    0,
+    items.findIndex((m) => m.id === art.activeId)
+  );
+  const next = items[(idx + 1) % items.length];
+  if (!next || next.id === art.activeId) return;
+  settings = await saveSettings({
+    leftArt: {
+      ...art,
+      activeId: next.id,
+      kind: next.kind === "video" ? "video" : "image",
+      hasMedia: true,
+      lastCycleAt: now,
+    },
+  });
+  if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+  leftArtObjectUrl = "";
+  leftArtActiveId = "";
 }
 
 function applyTheme() {
@@ -496,7 +622,9 @@ function applyTheme() {
   els.veil.style.setProperty("--veil", String(settings.veilStrength / 100));
   document.title = settings.tabTitle || "New Tab";
   applyScales();
-  void applyLeftArt();
+  void applyLeftArt({ notify: leftArtNotifyPending });
+  leftArtNotifyPending = false;
+  void refreshWeather();
 }
 
 function applyHero() {
@@ -512,6 +640,53 @@ function applyVisibility() {
   els.heroTitle.hidden = !settings.showHero;
   els.heroSubtitle.hidden = !settings.showHero || !settings.heroSubtitle;
   els.searchForm.hidden = !settings.showSearch;
+  if (els.weather) els.weather.hidden = settings.showWeather !== true;
+}
+
+let weatherCache = { key: "", at: 0, data: null };
+let weatherHits = [];
+
+async function refreshWeather() {
+  if (!els.weather) return;
+  if (settings.showWeather !== true) {
+    els.weather.hidden = true;
+    return;
+  }
+  els.weather.hidden = false;
+  if (settings.weatherLat == null || settings.weatherLon == null) {
+    els.weatherIcon.textContent = "📍";
+    els.weatherTemp.textContent = "Set city";
+    els.weatherPlace.textContent = "";
+    return;
+  }
+  const key = `${settings.weatherLat},${settings.weatherLon},${settings.weatherUnit}`;
+  try {
+    let data = weatherCache.data;
+    if (weatherCache.key !== key || Date.now() - weatherCache.at > 30 * 60 * 1000) {
+      data = await fetchWeather({
+        lat: settings.weatherLat,
+        lon: settings.weatherLon,
+        unit: settings.weatherUnit,
+      });
+      weatherCache = { key, at: Date.now(), data };
+    }
+    if (settings.showWeather !== true) {
+      els.weather.hidden = true;
+      return;
+    }
+    els.weather.hidden = false;
+    els.weatherIcon.textContent = data.icon;
+    els.weatherTemp.textContent = `${Math.round(data.temp)}${data.unitLabel}`;
+    els.weatherPlace.textContent = settings.weatherName || "";
+  } catch {
+    if (settings.showWeather !== true) {
+      els.weather.hidden = true;
+      return;
+    }
+    els.weatherIcon.textContent = "🌡️";
+    els.weatherTemp.textContent = "—";
+    els.weatherPlace.textContent = settings.weatherName || "Unavailable";
+  }
 }
 
 function applySearch() {
@@ -536,6 +711,100 @@ function showToast(text) {
   }, 4200);
 }
 
+function toastLeftArtError(text) {
+  const msg = String(text || "").trim();
+  if (!msg) return;
+  const now = Date.now();
+  if (msg === lastLeftArtError && now - lastLeftArtErrorAt < 4000) return;
+  lastLeftArtError = msg;
+  lastLeftArtErrorAt = now;
+  showToast(msg);
+}
+
+const LEFT_ART_DECODE_MS = 15000;
+
+function probeLeftArtDecode(blob, kind) {
+  if (!(blob instanceof Blob) || blob.size <= 0) return Promise.resolve(false);
+  const url = URL.createObjectURL(blob);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+      resolve(Boolean(ok));
+    };
+    const timer = window.setTimeout(() => finish(false), LEFT_ART_DECODE_MS);
+    if (kind === "video") {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.addEventListener("loadeddata", () => finish(video.videoWidth > 0), { once: true });
+      video.addEventListener("error", () => finish(false), { once: true });
+      video.src = url;
+    } else {
+      const img = new Image();
+      img.onload = () => finish(img.naturalWidth > 0);
+      img.onerror = () => finish(false);
+      img.src = url;
+    }
+  });
+}
+
+function hideLeftArtMedia() {
+  if (!els.leftArt) return;
+  els.leftArt.hidden = true;
+  els.leftArt.setAttribute("aria-hidden", "true");
+  setVideoWallpaperMode(false);
+  els.leftArtImg.hidden = true;
+  els.leftArtImg.removeAttribute("src");
+  stopLeftArtVideo();
+}
+
+function waitForLeftArtImage(allowReady = true) {
+  const img = els.leftArtImg;
+  if (allowReady && img.complete && img.naturalWidth > 0) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve(false), LEFT_ART_DECODE_MS);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      layoutLeftArtMedia(settings?.leftArt);
+      resolve(img.naturalWidth > 0);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(false);
+    };
+  });
+}
+
+function waitForLeftArtVideo(allowReady = true) {
+  const video = els.leftArtVideo;
+  if (allowReady && video.readyState >= 2 && video.videoWidth > 0) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve(false), LEFT_ART_DECODE_MS);
+    const ok = () => {
+      window.clearTimeout(timer);
+      video.removeEventListener("error", fail);
+      layoutLeftArtMedia(settings?.leftArt);
+      resolve(video.videoWidth > 0);
+    };
+    const fail = () => {
+      window.clearTimeout(timer);
+      video.removeEventListener("loadeddata", ok);
+      resolve(false);
+    };
+    video.addEventListener("loadeddata", ok, { once: true });
+    video.addEventListener("error", fail, { once: true });
+  });
+}
+
 function setUpdateStatus(text) {
   if (els.updateStatus) els.updateStatus.textContent = text;
 }
@@ -554,7 +823,7 @@ function applyUpdateBadge() {
 
 function showUpdateActions({ zipUrl = "", htmlUrl = "", remote = "", zipDigest = "" } = {}) {
   pendingZipUrl = isPackagedReleaseZip(zipUrl) ? zipUrl : "";
-  pendingPageUrl = htmlUrl || zipUrl || RELEASES_PAGE;
+  pendingPageUrl = htmlUrl || zipUrl || "";
   pendingRemoteVersion = remote || "";
   pendingZipDigest = zipDigest || "";
   if (els.applyUpdateBtn) els.applyUpdateBtn.hidden = !pendingZipUrl;
@@ -672,6 +941,10 @@ async function runUpdateCheck({ silent = false, allowAutoInstall = false } = {})
 }
 
 async function runApplyUpdate({ allowPick = true, fromAuto = false, requireDigest = false } = {}) {
+  if (isStoreInstall()) {
+    setUpdateStatus(`Current v${localVersion()} · Updates via Chrome Web Store`);
+    return;
+  }
   if (updateBusy) {
     if (!fromAuto) showToast("Update already running…");
     return;
@@ -976,6 +1249,7 @@ async function syncLeftArtFormPreview() {
       delBtn.className = "mini-btn danger";
       delBtn.textContent = "Delete";
       delBtn.addEventListener("click", () => {
+        if (!window.confirm(`Delete “${item.name || "this wallpaper"}”?`)) return;
         void removeLeftArtMedia(item.id);
       });
 
@@ -995,7 +1269,7 @@ async function syncLeftArtFormPreview() {
       els.setLeftArtMeta.textContent = "No media yet — upload to build a library.";
     } else {
       const label = active?.name ? ` · ${active.name}` : "";
-      els.setLeftArtMeta.textContent = `${items.length}/${MEDIA_MAX_COUNT} saved${label}`;
+      els.setLeftArtMeta.textContent = `${items.length}/${MEDIA_MAX_COUNT} saved · ${formatBytes(libraryBytes(items))}${label}`;
     }
   }
   if (els.setLeftArtClear) {
@@ -1009,14 +1283,33 @@ async function syncLeftArtFormPreview() {
   if (els.metaWallpaper) {
     els.metaWallpaper.textContent = items.length ? `${items.length} media` : "Empty";
   }
+  if (els.setLeftArtWarn) {
+    els.setLeftArtWarn.hidden = !items.some((m) => (Number(m.size) || 0) > MEDIA_LARGE_WARN_BYTES);
+  }
 }
 
 async function selectLeftArtMedia(id) {
   if (!id || !settings) return;
-  const record = await getMediaRecord(id);
-  if (!(record?.blob instanceof Blob) || record.blob.size <= 0) return;
+  let record = null;
+  try {
+    record = await getMediaRecord(id);
+  } catch (err) {
+    console.error("[DarkMosaic] read wallpaper", err);
+    toastLeftArtError("Could not read saved wallpaper");
+    return;
+  }
+  if (!(record?.blob instanceof Blob) || record.blob.size <= 0) {
+    toastLeftArtError("Saved wallpaper is missing from storage");
+    return;
+  }
   const kind =
     record.kind === "video" || String(record.type || "").startsWith("video/") ? "video" : "image";
+  const playable = await probeLeftArtDecode(record.blob, kind);
+  if (!playable) {
+    toastLeftArtError("This device could not play that wallpaper");
+    return;
+  }
+  const prevLeftArt = { ...settings.leftArt };
   if (leftArtActiveId !== id) {
     if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
     leftArtObjectUrl = "";
@@ -1034,7 +1327,14 @@ async function selectLeftArtMedia(id) {
   });
   if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = true;
   await syncLeftArtFormPreview();
-  await applyLeftArt();
+  const applied = await applyLeftArt({ notify: true });
+  if (!applied) {
+    settings = await saveSettings({ leftArt: prevLeftArt });
+    if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = settings.leftArt.enabled === true;
+    await syncLeftArtFormPreview();
+    await applyLeftArt({ notify: false });
+    return;
+  }
   showToast("Wallpaper applied");
 }
 
@@ -1069,9 +1369,9 @@ async function removeLeftArtMedia(id) {
       src: "",
     },
   });
-  if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = settings.leftArt.enabled === true;
+    if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = settings.leftArt.enabled === true;
   await syncLeftArtFormPreview();
-  await applyLeftArt();
+  await applyLeftArt({ notify: true });
   showToast("Removed");
 }
 
@@ -1095,7 +1395,7 @@ async function clearLeftArtLibrary() {
   });
   if (els.setLeftArtEnabled) els.setLeftArtEnabled.checked = false;
   await syncLeftArtFormPreview();
-  await applyLeftArt();
+  await applyLeftArt({ notify: false });
   showToast("Library cleared");
 }
 
@@ -1151,6 +1451,8 @@ function setScaleLabels() {
   els.scaleGreeting.value = String(settings.scales.greeting);
   els.scaleHero.value = String(settings.scales.hero);
   els.scaleSearch.value = String(settings.scales.search);
+  if (els.scaleWeather) els.scaleWeather.value = String(settings.scales.weather || 100);
+  if (els.scaleWeatherVal) els.scaleWeatherVal.textContent = `${settings.scales.weather || 100}%`;
 }
 
 function fillSettingsForm() {
@@ -1184,6 +1486,10 @@ function fillSettingsForm() {
   els.setLeftArtSaturate.value = String(art.saturate ?? 100);
   els.setLeftArtBlur.value = String(art.blur ?? 0);
   els.setLeftArtOverlay.value = String(art.overlay ?? 28);
+  if (els.setLeftArtCycle) els.setLeftArtCycle.value = art.cycleMode || "off";
+  if (els.setLeftArtCycleEvery) els.setLeftArtCycleEvery.value = String(art.cycleEveryMin ?? 15);
+  if (els.leftArtCycleEveryVal) els.leftArtCycleEveryVal.textContent = `${art.cycleEveryMin ?? 15} min`;
+  if (els.leftArtCycleEveryWrap) els.leftArtCycleEveryWrap.hidden = (art.cycleMode || "off") !== "interval";
   syncLeftArtFormLabels();
   void syncLeftArtFormPreview();
 
@@ -1204,6 +1510,18 @@ function fillSettingsForm() {
   els.setHeroAccent.value = settings.heroAccent;
   els.setHeroSubtitle.value = settings.heroSubtitle;
 
+  if (els.setShowWeather) els.setShowWeather.checked = settings.showWeather === true;
+  if (els.setWeatherQuery) els.setWeatherQuery.value = settings.weatherQuery || settings.weatherName || "";
+  if (els.setWeatherUnit) els.setWeatherUnit.value = settings.weatherUnit || "celsius";
+  if (els.weatherStatus) {
+    els.weatherStatus.textContent = settings.weatherName ? `Using ${settings.weatherName}` : "No city yet.";
+  }
+  if (els.metaWeather) {
+    els.metaWeather.textContent = settings.showWeather
+      ? settings.weatherName || "On"
+      : "Off";
+  }
+
   els.setShowSearch.checked = settings.showSearch;
   els.setSearchEngine.value = settings.searchEngine;
   els.setSearchPlaceholder.value = settings.searchPlaceholder;
@@ -1213,6 +1531,7 @@ function fillSettingsForm() {
   setScaleLabels();
   renderLinkEditor();
   updateLinksMeta();
+  applyStoreUpdateUi();
 }
 
 function collapseAllAccordions() {
@@ -1266,10 +1585,19 @@ function renderLinkEditor() {
     li.dataset.titleAuto = link.titleAuto ? "1" : "0";
     li.dataset.colorAuto = link.colorAuto ? "1" : "0";
     li.dataset.prevHref = link.href;
+    li.draggable = manual;
+
+    const handle = document.createElement("span");
+    handle.className = "link-drag";
+    handle.textContent = "⋮⋮";
+    handle.title = "Drag to reorder";
+    handle.setAttribute("aria-hidden", "true");
+    handle.hidden = !manual;
 
     const preview = document.createElement("img");
     preview.className = "link-preview";
     preview.alt = "";
+    preview.draggable = false;
     setPreview(preview, link.href);
 
     const title = document.createElement("input");
@@ -1323,35 +1651,45 @@ function renderLinkEditor() {
     remove.setAttribute("aria-label", "Remove");
     remove.textContent = "✕";
 
-    li.append(preview, title, href, meta, color, up, down, remove);
+    li.append(handle, preview, title, href, meta, color, up, down, remove);
     frag.append(li);
   });
   els.linkEditor.replaceChildren(frag);
 }
 
+function editorHasInvalidHref() {
+  return [...(els.linkEditor?.querySelectorAll(".link-href") || [])].some(
+    (input) => !normalizeHref(input.value)
+  );
+}
+
 function readLinksFromEditor() {
   const byId = new Map(settings.links.map((l) => [l.id, l]));
-  return [...els.linkEditor.querySelectorAll(".link-row")].map((row) => {
-    const prev = byId.get(row.dataset.id) || {};
-    const href = normalizeHref(row.querySelector(".link-href").value) || row.querySelector(".link-href").value.trim();
-    let title = row.querySelector(".link-title").value.trim();
-    const titleAuto = row.dataset.titleAuto === "1";
-    if (!title) {
-      title = siteDisplayName(href);
-    }
-    return {
-      id: row.dataset.id || prev.id || crypto.randomUUID(),
-      title,
-      href,
-      color: row.querySelector(".link-color").value,
-      clickCount: Number(prev.clickCount || row.dataset.clicks || 0),
-      titleAuto,
-      colorAuto: row.dataset.colorAuto === "1",
-      iconMode: prev.iconMode || "auto",
-      iconCustom: prev.iconCustom || "",
-      iconScale: prev.iconScale ?? 100,
-    };
-  });
+  return [...els.linkEditor.querySelectorAll(".link-row")]
+    .map((row) => {
+      const prev = byId.get(row.dataset.id) || {};
+      const href = normalizeHref(row.querySelector(".link-href").value);
+      // Keep the last valid link while a URL is mid-edit — sanitizeLink would drop it.
+      if (!href) return prev.id ? { ...prev } : null;
+      let title = row.querySelector(".link-title").value.trim();
+      const titleAuto = row.dataset.titleAuto === "1";
+      if (!title) {
+        title = siteDisplayName(href);
+      }
+      return {
+        id: row.dataset.id || prev.id || crypto.randomUUID(),
+        title,
+        href,
+        color: row.querySelector(".link-color").value,
+        clickCount: Number(prev.clickCount || row.dataset.clicks || 0),
+        titleAuto,
+        colorAuto: row.dataset.colorAuto === "1",
+        iconMode: prev.iconMode || "auto",
+        iconCustom: prev.iconCustom || "",
+        iconScale: prev.iconScale ?? 100,
+      };
+    })
+    .filter(Boolean);
 }
 
 /** Manual: editor order is stored order. Other sorts: patch fields, keep stored order. */
@@ -1449,6 +1787,8 @@ async function persistFromForm() {
       saturate: Number(els.setLeftArtSaturate.value),
       blur: Number(els.setLeftArtBlur.value),
       overlay: Number(els.setLeftArtOverlay.value),
+      cycleMode: els.setLeftArtCycle?.value || "off",
+      cycleEveryMin: Number(els.setLeftArtCycleEvery?.value || 15),
     },
     showClock: els.setShowClock.checked,
     clockFormat: els.setClockFormat.value,
@@ -1464,6 +1804,9 @@ async function persistFromForm() {
     heroAccent: els.setHeroAccent.value.trim(),
     heroSubtitle: els.setHeroSubtitle.value.trim(),
     showSearch: els.setShowSearch.checked,
+    showWeather: els.setShowWeather?.checked === true,
+    weatherQuery: els.setWeatherQuery?.value.trim() || "",
+    weatherUnit: els.setWeatherUnit?.value || "celsius",
     searchEngine: els.setSearchEngine.value,
     searchPlaceholder: els.setSearchPlaceholder.value.trim(),
     linksSort: els.setLinksSort.value,
@@ -1473,13 +1816,14 @@ async function persistFromForm() {
       greeting: Number(els.scaleGreeting.value),
       hero: Number(els.scaleHero.value),
       search: Number(els.scaleSearch.value),
+      weather: Number(els.scaleWeather?.value || 100),
     },
     links: nextLinks,
   });
   els.linksSortHint.textContent = SORT_HINTS[settings.linksSort] || SORT_HINTS.manual;
   paint();
   setScaleLabels();
-  if (!els.settings.hidden) renderLinkEditor();
+  if (!els.settings.hidden && !editorHasInvalidHref()) renderLinkEditor();
 }
 
 els.settingsBody.addEventListener("click", (e) => {
@@ -1547,10 +1891,12 @@ const persistEls = [
   els.setSearchEngine,
   els.setSearchPlaceholder,
   els.setLinksSort,
+  els.setShowWeather,
+  els.setWeatherUnit,
 ];
 
 persistEls.forEach((el) => {
-  el.addEventListener("change", () => {
+  el?.addEventListener("change", () => {
     void persistFromForm();
   });
 });
@@ -1563,8 +1909,9 @@ persistEls.forEach((el) => {
   els.setHeroAccent,
   els.setHeroSubtitle,
   els.setSearchPlaceholder,
+  els.setWeatherQuery,
 ].forEach((el) => {
-  el.addEventListener("blur", () => {
+  el?.addEventListener("blur", () => {
     void persistFromForm();
   });
 });
@@ -1638,15 +1985,51 @@ els.setLeftArtLookReset.addEventListener("click", () => {
   void persistFromForm();
 });
 
+function setLeftArtProgress(done, total, label) {
+  if (!els.leftArtProgress) return;
+  if (!total) {
+    els.leftArtProgress.hidden = true;
+    return;
+  }
+  els.leftArtProgress.hidden = false;
+  const pct = Math.max(4, Math.round((done / total) * 100));
+  if (els.leftArtProgressBar) els.leftArtProgressBar.style.width = `${pct}%`;
+  if (els.leftArtProgressLabel) els.leftArtProgressLabel.textContent = label || "Adding…";
+}
+
 els.setLeftArtFile.addEventListener("change", () => {
-  const file = els.setLeftArtFile.files?.[0];
+  const files = [...(els.setLeftArtFile.files || [])];
   els.setLeftArtFile.value = "";
-  if (!file) return;
+  if (!files.length) return;
   void (async () => {
+    let added = 0;
+    let lastPlayable = null;
+    let anyLarge = false;
     try {
-      showToast("Adding wallpaper…");
-      const meta = await addMedia(file);
-      // Force object-URL refresh for the new active item
+      showToast(files.length > 1 ? `Adding ${files.length} files…` : "Adding wallpaper…");
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        setLeftArtProgress(i, files.length, `Adding ${i + 1}/${files.length} · ${file.name}`);
+        const meta = await addMedia(file);
+        added += 1;
+        if ((Number(meta.size) || file.size || 0) > MEDIA_LARGE_WARN_BYTES) anyLarge = true;
+        const record = await getMediaRecord(meta.id);
+        const kind = meta.kind === "video" ? "video" : "image";
+        const playable =
+          record?.blob instanceof Blob && (await probeLeftArtDecode(record.blob, kind));
+        if (playable) lastPlayable = { meta, kind };
+      }
+      setLeftArtProgress(files.length, files.length, "Done");
+      await syncLeftArtFormPreview();
+      if (!lastPlayable) {
+        showToast(
+          added
+            ? "Saved, but this device could not play those files"
+            : "Could not add media"
+        );
+        return;
+      }
+      const prevLeftArt = { ...settings.leftArt };
       if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
       leftArtObjectUrl = "";
       leftArtActiveId = "";
@@ -1654,25 +2037,58 @@ els.setLeftArtFile.addEventListener("change", () => {
         leftArt: {
           ...settings.leftArt,
           src: "",
-          kind: meta.kind === "video" ? "video" : "image",
-          activeId: meta.id,
+          kind: lastPlayable.kind,
+          activeId: lastPlayable.meta.id,
           hasMedia: true,
           enabled: true,
         },
       });
       els.setLeftArtEnabled.checked = true;
       await syncLeftArtFormPreview();
-      await applyLeftArt();
-      showToast("Added to wallpaper library");
+      const applied = await applyLeftArt({ notify: true });
+      if (!applied) {
+        settings = await saveSettings({ leftArt: prevLeftArt });
+        els.setLeftArtEnabled.checked = settings.leftArt.enabled === true;
+        await syncLeftArtFormPreview();
+        await applyLeftArt({ notify: false });
+        showToast("Saved, but this device could not play that file");
+        return;
+      }
+      showToast(
+        anyLarge
+          ? `Added ${added} · large media may affect performance`
+          : added > 1
+            ? `Added ${added} to wallpaper library`
+            : "Added to wallpaper library"
+      );
     } catch (err) {
       console.error("[DarkMosaic] add wallpaper", err);
+      await syncLeftArtFormPreview();
       showToast(err?.message || "Could not add media");
+    } finally {
+      window.setTimeout(() => setLeftArtProgress(0, 0), 600);
     }
   })();
 });
 
 els.setLeftArtClear.addEventListener("click", () => {
+  if (!window.confirm("Clear the whole wallpaper library?")) return;
   void clearLeftArtLibrary();
+});
+
+els.setLeftArtCycle?.addEventListener("change", () => {
+  if (els.leftArtCycleEveryWrap) {
+    els.leftArtCycleEveryWrap.hidden = els.setLeftArtCycle.value !== "interval";
+  }
+  void persistFromForm();
+});
+els.setLeftArtCycleEvery?.addEventListener("input", () => {
+  if (els.leftArtCycleEveryVal) {
+    els.leftArtCycleEveryVal.textContent = `${els.setLeftArtCycleEvery.value} min`;
+  }
+});
+els.setLeftArtCycleEvery?.addEventListener("change", () => {
+  void persistFromForm();
 });
 
 const scaleMap = [
@@ -1681,9 +2097,11 @@ const scaleMap = [
   [els.scaleGreeting, els.scaleGreetingVal, "--scale-greeting"],
   [els.scaleHero, els.scaleHeroVal, "--scale-hero"],
   [els.scaleSearch, els.scaleSearchVal, "--scale-search"],
+  [els.scaleWeather, els.scaleWeatherVal, "--scale-weather"],
 ];
 
 scaleMap.forEach(([input, label, cssVar]) => {
+  if (!input || !label) return;
   input.addEventListener("input", () => {
     label.textContent = `${input.value}%`;
     document.documentElement.style.setProperty(cssVar, String(Number(input.value) / 100));
@@ -1723,6 +2141,39 @@ els.linkEditor.addEventListener("change", (e) => {
     void applyHrefChangeToRow(row).then(() => persistFromForm());
     return;
   }
+  void persistFromForm();
+});
+
+let dragLinkId = "";
+
+els.linkEditor.addEventListener("dragstart", (e) => {
+  const row = e.target.closest(".link-row");
+  if (!row || settings?.linksSort !== "manual") return;
+  dragLinkId = row.dataset.id || "";
+  row.classList.add("is-dragging");
+  e.dataTransfer?.setData("text/plain", dragLinkId);
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+});
+
+els.linkEditor.addEventListener("dragend", (e) => {
+  e.target.closest?.(".link-row")?.classList.remove("is-dragging");
+  dragLinkId = "";
+});
+
+els.linkEditor.addEventListener("dragover", (e) => {
+  if (!dragLinkId || settings?.linksSort !== "manual") return;
+  e.preventDefault();
+  const over = e.target.closest(".link-row");
+  const dragging = els.linkEditor.querySelector(".link-row.is-dragging");
+  if (!over || !dragging || over === dragging) return;
+  const rect = over.getBoundingClientRect();
+  const before = e.clientY < rect.top + rect.height / 2;
+  els.linkEditor.insertBefore(dragging, before ? over : over.nextSibling);
+});
+
+els.linkEditor.addEventListener("drop", (e) => {
+  if (settings?.linksSort !== "manual") return;
+  e.preventDefault();
   void persistFromForm();
 });
 
@@ -2025,14 +2476,124 @@ chrome.storage.onChanged.addListener((changes, area) => {
   });
 });
 
+function applyStoreUpdateUi() {
+  if (!isStoreInstall()) return;
+  if (els.setAutoUpdate) {
+    els.setAutoUpdate.value = "off";
+    els.setAutoUpdate.disabled = true;
+  }
+  if (els.applyUpdateBtn) els.applyUpdateBtn.hidden = true;
+  if (els.openUpdateBtn) els.openUpdateBtn.hidden = true;
+  if (els.checkUpdateBtn) els.checkUpdateBtn.hidden = true;
+  setUpdateStatus(`Current v${localVersion()} · Updates via Chrome Web Store`);
+}
+
+els.weatherSearchBtn?.addEventListener("click", () => {
+  void (async () => {
+    try {
+      if (els.weatherStatus) els.weatherStatus.textContent = "Searching…";
+      weatherHits = await geocodeCity(els.setWeatherQuery?.value || "");
+      if (els.weatherPick) {
+        els.weatherPick.replaceChildren();
+        weatherHits.forEach((hit, i) => {
+          const opt = document.createElement("option");
+          opt.value = String(i);
+          opt.textContent = hit.name;
+          els.weatherPick.append(opt);
+        });
+      }
+      if (els.weatherPickWrap) els.weatherPickWrap.hidden = weatherHits.length < 2;
+      const hit = weatherHits[0];
+      settings = await saveSettings({
+        weatherQuery: els.setWeatherQuery?.value.trim() || hit.name,
+        weatherName: hit.name,
+        weatherLat: hit.lat,
+        weatherLon: hit.lon,
+        showWeather: true,
+      });
+      if (els.setShowWeather) els.setShowWeather.checked = true;
+      if (els.weatherStatus) els.weatherStatus.textContent = `Using ${hit.name}`;
+      weatherCache = { key: "", at: 0, data: null };
+      paint();
+      showToast("Weather city set");
+    } catch (err) {
+      if (els.weatherStatus) els.weatherStatus.textContent = err?.message || "City lookup failed";
+      showToast(err?.message || "City lookup failed");
+    }
+  })();
+});
+
+els.weatherPick?.addEventListener("change", () => {
+  const hit = weatherHits[Number(els.weatherPick.value)];
+  if (!hit) return;
+  void saveSettings({
+    weatherName: hit.name,
+    weatherLat: hit.lat,
+    weatherLon: hit.lon,
+    showWeather: true,
+  }).then((next) => {
+    settings = next;
+    if (els.weatherStatus) els.weatherStatus.textContent = `Using ${hit.name}`;
+    weatherCache = { key: "", at: 0, data: null };
+    paint();
+  });
+});
+
+els.exportBackupBtn?.addEventListener("click", () => {
+  void (async () => {
+    try {
+      showToast("Preparing backup…");
+      await exportBackupZip();
+      showToast("Backup downloaded");
+    } catch (err) {
+      showToast(err?.message || "Backup failed");
+    }
+  })();
+});
+
+els.importBackupInput?.addEventListener("change", () => {
+  const file = els.importBackupInput.files?.[0];
+  els.importBackupInput.value = "";
+  if (!file) return;
+  if (!window.confirm("Import backup and replace current settings + wallpaper library?")) return;
+  void (async () => {
+    try {
+      showToast("Importing backup…");
+      settings = await importBackupZip(file);
+      if (leftArtObjectUrl) URL.revokeObjectURL(leftArtObjectUrl);
+      leftArtObjectUrl = "";
+      leftArtActiveId = "";
+      for (const id of [...leftArtThumbUrls.keys()]) revokeLeftArtThumb(id);
+      weatherCache = { key: "", at: 0, data: null };
+      paint();
+      fillSettingsForm();
+      showToast("Backup imported");
+    } catch (err) {
+      showToast(err?.message || "Import failed");
+    }
+  })();
+});
+
 async function boot() {
   settings = await loadSettings();
+  await maybeCycleWallpaper();
   paint();
+  await fallbackLeftArtIfNeeded();
   applyUpdateBadge();
   setUpdateStatus(`Current v${localVersion()}`);
+  applyStoreUpdateUi();
   window.setInterval(tickClock, 1000);
+  window.setInterval(() => {
+    if (settings?.leftArt?.cycleMode !== "interval") return;
+    const before = String(settings.leftArt.activeId || "");
+    void maybeCycleWallpaper().then(() => {
+      if (String(settings?.leftArt?.activeId || "") === before) return;
+      void applyLeftArt({ notify: false });
+      if (!els.settings.hidden) void syncLeftArtFormPreview();
+    });
+  }, 60 * 1000);
   await noteUpdateApplyResult();
-  void maybeSilentUpdateCheck();
+  if (!isStoreInstall()) void maybeSilentUpdateCheck();
 }
 
 boot();

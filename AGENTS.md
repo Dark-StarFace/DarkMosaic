@@ -10,13 +10,15 @@ Brand family: Darklyra · DarkAstra · Darkbinary · **DarkMosaic** (akun `Dark-
 Load unpacked: `chrome://extensions` → Developer mode → Load unpacked → folder yang berisi `manifest.json`.  
 Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 
-**Versi:** `1.3.1` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
+**Versi:** `1.4.0` (`VERSION` ↔ `manifest.json`). GitHub: `Dark-StarFace/DarkMosaic` — SemVer major/minor/patch + in-app updater.
 
 ## Stack
 - `manifest.json` — MV3, `chrome_url_overrides.newtab`, storage + host favicon (gstatic / s2)
 - `newtab.html` + `css/newtab.css`
 - `js/storage.js` — `chrome.storage.local` key `darkmosaic.settings`; format clock/date; `sortedLinks`
 - `js/media.js` — IndexedDB wallpaper **library** (multi image/video, thumbs, legacy single-slot migrate)
+- `js/backup.js` — export/import zip (settings + library blobs)
+- `js/weather.js` — Open-Meteo geocode + current conditions
 - `js/favicons.js` — brand icons → faviconV2 → s2 + letter fallback; `iconMode` auto|letter|custom
 - `js/sites.js` — `siteDisplayName`, `normalizeHref`, `suggestTileColor` (sample favicon → dark tile bg)
 - `js/mosaic.js` — grid tilt; tile size + **gap** dari jumlah link; ghost ambient (warna tetangga); animasi reflow
@@ -40,11 +42,14 @@ Jangan taruh di `C:\Config`. Jangan campur kode ke DarkPortal.
 - Sort: `manual` (↑↓) | `alpha` | `frequent` (`clickCount` saat tile dibuka)
 - Links http/https only; tiap link punya `id`; **array kosong valid** (jangan reset ke default)
 - Watermark kiri atas teks “DarkMosaic” saja (link ke GitHub repo) — tanpa logo/setting brand
-- Left wallpaper: image/video mute; **local library** (multi upload, Use/Delete per item, Clear library); **native aspect** (no cover-crop to panel); contain×zoom + free X/Y pan on/off paper; soft edge `blendStart`→`blendEnd`
+- Left wallpaper: image/video mute; **local library** (multi upload, Use/Delete per item, Clear library, cycle off|tab|interval, backup zip); **native aspect** (no cover-crop to panel); contain×zoom + free X/Y pan on/off paper; soft edge `blendStart`→`blendEnd`
+- Weather: Open-Meteo, off by default; city search in Customize
+- Quicklinks manual sort: drag row + ↑↓
+- CWS install (`update_url` present): Chrome Web Store updates, hide GitHub self-install
 - Look dasar ala DarkPortal: brightness / contrast / saturate / blur / overlay (+ pos X/Y)
 - Icon extension: keluarga Darklyra/Darkbinary; accent default **teal** `#0D9488`
 - In-app updater (cek/notify/auto-install) via GitHub Releases `DarkMosaic-x.y.z.zip`
-- Belum: wallpaper cycle/auto-rotate, drag layout, weather, CWS
+- Belum: drag widget layout, listing CWS (kode store-safe + PRIVACY.md sudah ada)
 
 ## Settings (`defaultSettings` di storage.js)
 tabTitle, searchEngine (+ youtube), searchPlaceholder, clockFormat (12/24), showSeconds, dateFormat, greetingName/Mode/customQuote, show*, mosaicClickable, accentColor, veilStrength, leftArt{enabled,kind,hasMedia,activeId,src?,posX,posY,zoom,blendStart,blendEnd,brightness,contrast,saturate,blur,overlay}, heroTitle/Accent/Subtitle, scales{…}, linksSort, links[…] (legacy brandLogo fields ignored)
@@ -52,7 +57,7 @@ tabTitle, searchEngine (+ youtube), searchPlaceholder, clockFormat (12/24), show
 - Search: tombol camera/lens (search by image) — Google Lens / Bing Visual / DDG Images; hide untuk Brave & YouTube
 
 ## Customize sections
-General · Wallpaper · Clock · Date · Greeting · Headline · Search · Quicklinks  
+General · Wallpaper · Clock · Date · Greeting · Headline · Weather · Search · Quicklinks  
 (Updates dock selalu di bawah list accordion — bukan di dalam General)
 
 ## Cara kerja revisi
